@@ -1,0 +1,72 @@
+.sortie {
+  --panel: #121c2ae8;
+  --accent: #ffce98;
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  color: #edf6f1;
+  background: #29283c;
+  touch-action: none;
+}
+
+.sortie-world, .sortie-hud { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sortie-hud { pointer-events: none; }
+
+.sortie-panel {
+  width: min(540px, 100%);
+  padding: clamp(18px, 4vw, 32px);
+  background: var(--panel);
+  border: 1px solid #dbe8ea53;
+  border-left: 3px solid var(--accent);
+  box-shadow: 0 12px 38px #0c12266b;
+}
+
+.sortie-menu { position: absolute; bottom: clamp(14px, 8vh, 74px); left: clamp(14px, 6vw, 86px); max-width: calc(100% - 28px); }
+.sortie-panel p { margin: 12px 0; }
+.sortie-panel h1 { color: #fff0db; text-shadow: none; font-size: clamp(47px, 10vw, 82px); letter-spacing: -.045em; }
+.sortie-panel h2 { margin: 0; font-size: clamp(29px, 6vw, 44px); line-height: 1; }
+.sortie-panel .sortie-kicker, .sortie-record { color: var(--accent); letter-spacing: .17em; text-transform: uppercase; font-weight: 700; font-size: 12px; }
+.sortie-panel .sortie-kicker { margin: 0 0 9px; }
+.sortie-panel .sortie-score { font-size: 25px; font-weight: 700; color: var(--accent); }
+.sortie-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 17px; }
+
+.sortie button {
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #deece97a;
+  border-radius: 3px;
+  background: #213342e8;
+  font-weight: 700;
+}
+.sortie button:hover, .sortie button:active { background: #365063; }
+.sortie button.sortie-primary { background: var(--accent); color: #202433; border-color: var(--accent); }
+.sortie button.sortie-primary:hover { background: #ffe1b9; }
+.sortie-controls { font-size: 12px; line-height: 1.9; color: #d3e0e4; }
+.sortie-controls b { margin-left: 5px; color: #fff1da; }
+
+.sortie-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #10182f72; padding: 14px; }
+.sortie-flight-actions { position: absolute; top: 12px; right: 13px; display: grid; grid-template-columns: auto auto; gap: 5px; }
+.sortie-flight-actions button { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+.sortie-camera kbd { margin-left: 3px; font-size: 10px; opacity: .72; }
+.sortie-touch { position: absolute; display: none; justify-content: space-between; gap: 8px; bottom: 13px; left: 9px; right: 9px; pointer-events: none; }
+.sortie-touch > div { display: flex; flex-wrap: wrap; gap: 5px; max-width: 190px; }
+.sortie-touch > div:last-child { justify-content: flex-end; }
+.sortie-touch button { min-width: 42px; padding: 7px; font-size: 12px; pointer-events: auto; touch-action: none; }
+@media (pointer: coarse) {
+  .sortie-touch { display: flex; }
+  .sortie-camera kbd { display: none; }
+}
+@media (pointer: coarse) and (max-width: 430px) {
+  .sortie-touch > div { display: grid; grid-template-columns: repeat(2,minmax(42px,auto)); }
+}
+
+.classic-return {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  padding: 7px 10px;
+  background: #141e2a;
+  border: 1px solid #d4e8ed78;
+}

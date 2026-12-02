@@ -1,4 +1,36 @@
 # LOWLINE
+
+Run `npm install` and `npm run dev` from this folder to play the **3D Island Sortie**.
+Choose **Scramble Flight** to start or **Classic Flight** for the original side-view mode.
+
+| Island Sortie controls | Keyboard |
+|---|---|
+| Turn | A / D or Left / Right |
+| Pull up / push over, hold to loop | W / S or Up / Down |
+| Afterburner | Shift |
+| Barrel roll | Q / E |
+| Airbrake | R |
+| Cannon | Space / Z |
+| Guided missile | X / M |
+| Gravity bombs, hold for a four-bomb ripple | B / C |
+| Chase / cockpit camera | V |
+| Pause / sound | Esc or P / N |
+
+Touch controls appear on touch-first displays. Keep a target near the sight until
+the HUD shows **LOCKED**, then fire a guided missile. Watch the radar and altitude
+on the way out. Radar outposts summon interceptors, helicopters patrol the
+approaches, and cutters and destroyers defend the channels. Armored batteries
+telegraph incoming shells. Secure all defenses at a named site for a score
+bonus and rearm, or keep flying to reach more islands. Survival time and score
+raise the threat level. Low and close kills award bonuses, and rapid kills build
+the combo multiplier.
+
+The island simulation, terrain and chase view live in `src/sortie/`.
+It uses a WebGL2 terrain mesh and Canvas 2D for the aircraft, effects and instruments.
+The view falls back to simpler terrain if WebGL2 is unavailable or temporarily lost.
+
+## Classic Flight
+
 # Game Link: https://jet-game-one.vercel.app/
 A Luftrausers-style arcade flyer in React + Canvas. Fly low, shoot everything,
 chain kills, rank up, and watch the palette change as the enemy gets angrier.

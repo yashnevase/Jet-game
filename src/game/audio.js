@@ -207,6 +207,17 @@ class SoundEngine {
     this.tone({ type: 'sawtooth', f0: 110, f1: 260, dur: 0.45, gain: 0.07, delay: 0.1, attack: 0.08 });
   }
 
+  enemyFire(heavy, distance) {
+    if (!this.live || !this.rate('enemyFire',75)) return;
+    const vol=1/(1+distance/230);
+    if (heavy) {
+      this.tone({ type:'sine', f0:93, f1:29, dur:.29, gain:vol*.44 });
+      this.burst({ type:'lowpass', f0:1480, f1:120, dur:.34, gain:vol*.36 });
+    } else {
+      this.burst({ type:'bandpass', f0:1460, f1:420, q:1.15, dur:.09, gain:vol*.24 });
+    }
+  }
+
   bombDrop() {
     if (!this.live) return;
     // pylon release: sharp latch click, heavy thunk, then a falling whistle
