@@ -12,14 +12,34 @@ function glow(c,x,y,r,color,opacity) {
 
 export function drawCombatEffects(view,g) {
   const c=view.ctx;
+  for(const flare of g.flares){
+    const p=view.project(flare.pos);
+    const age=g.time-flare.born;
+    const burn=clamp((2.1-age)*1.6,0,1);
+    let prev=p;
+    for(let i=flare.trail.length-1;i>=0;i--){
+      const t=(flare.trail.length-i)/14,point=flare.trail[i];
+      const q=view.project(add(point,[t*t*2,t*t*4,0]));
+      if(q && prev){
+        const width=clamp(view.focal*(.25+t*1.65)/q[2],1,8);
+        view.line(prev,q,t<.20?'rgba(255,178,80,'+burn+')':'rgba(220,209,198,'+(.46*(1-t)*burn)+')',width);
+      }
+      prev=q;
+    }
+    if(!p || p[2]<3)continue;
+    const r=clamp(view.focal*1.5/p[2],2,14);
+    glow(c,p[0],p[1],r*2,'#ff833d',burn*.85);
+    c.fillStyle='rgba(255,246,204,'+burn+')';
+    c.fillRect(p[0]-r*.34,p[1]-r*.34,r*.68,r*.68);
+  }
   for (const s of g.shots) {
     const p=view.project(s.pos);
     if (!p || p[0]<-80 || p[0]>view.width+80 || p[1]<-80 || p[1]>view.height+80 ||
         !clearLine(view.eye,s.pos)) continue;
-    const missile=s.kind==='missile';
+    const missile=s.kind==='missile'||s.kind==='seeker';
     const shell=s.kind==='shell';
     const bomb=s.kind==='bomb';
-    const hostile=s.kind==='hostile' || shell;
+    const hostile=s.kind==='hostile' || shell || s.kind==='seeker';
     const tail=view.project(sub(s.pos,scale(s.dir,bomb?5:missile?11:shell?21:25)));
     view.line(p,tail,bomb?'#45434e':hostile?'#ff514c':'#ff9b50',bomb||missile?4:3);
     view.line(p,tail,bomb?'#e4c08c':hostile?'#ffc5a0':'#fff0bc',1.2);
@@ -34,12 +54,13 @@ export function drawCombatEffects(view,g) {
     }
     if (missile) {
       glow(c,p[0],p[1],clamp(390/p[2],2.8,10),'#ffb573',.87);
-      for (let i=1;i<=6;i++) {
-        if (g.time-s.born<i*.035) break;
-        const q=view.project(sub(s.pos,scale(s.dir,12+i*10)));
-        if (!q || q[2]<18) continue;
-        const r=clamp(view.focal*(.75+i*.24)/q[2],1,7);
-        glow(c,q[0],q[1],r,'#e1ceca',.46-i*.048);
+      const trail=s.trail||[];
+      let prev=p;
+      for(let i=trail.length-1;i>=0;i--){
+        const age=(trail.length-i)/12,point=trail[i];
+        const q=view.project([point[0]+age*2,point[1]+age*3,point[2]]);
+        if(q && q[2]>4) view.line(prev,q,'rgba(224,211,194,'+(.55*(1-age))+')',clamp(view.focal*(.65+age*2)/q[2],1,7));
+        prev=q;
       }
     }
   }
@@ -64,7 +85,15 @@ export function drawCombatEffects(view,g) {
       for (let i=0;i<5;i++) {
         const drift=[Math.sin(i*5.25)*e.size*t*.57,(8+i*1.7)*t,Math.cos(i*5.25)*e.size*t*.45];
         const q=view.project(add(e.pos,drift));
-        if (q) glow(c,q[0],q[1],radius*(.17+t*.44),e.water?'#bbdce1':'#392c41',(1-progress)*Math.min(.62,t*5));
+        if(q){
+          const r=radius*(.12+progress*.34);
+          c.globalAlpha=(1-progress)*Math.min(.92,t*9);
+          c.fillStyle=e.water?'#a8cfd1':'#494355';
+          c.beginPath();c.arc(q[0],q[1],r,0,Math.PI*2);c.fill();
+          c.fillStyle=e.water?'#e3f4ef':t<.36?'#ffa35a':'#9b8384';
+          c.beginPath();c.arc(q[0]-r*.23,q[1]-r*.25,r*.66,0,Math.PI*2);c.fill();
+          c.globalAlpha=1;
+        }
       }
     }
     for (let i=0;i<(large?13:5);i++) {

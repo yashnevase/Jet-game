@@ -1,5 +1,6 @@
 export const TILE = 4096;
 export const WATER = 53.2;
+export const ALPINE_RELIEF = 296;
 export const SIZE = 384;
 export const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -86,11 +87,19 @@ export function terrainTexture() {
     const n = noise(u*30,v*30,30), detail = noise(u*85,v*85,85);
     const ridge=1-Math.abs(noise(u*48+.14,v*48+5.7,48)*2-1);
     const height = 28 + peak + (n-.5)*17 + (detail-.5)*6 + Math.min(1,peak/73)*(ridge-.5)*15;
+    // Two folded ridges on either side of the opening approach. Fade before
+    // the edge of the repeating tile to keep the neighbouring passes seamless.
+    const bend=Math.sin(z*.0035)*110+Math.sin(z*.0092)*35;
+    const wall=Math.min(Math.abs(x-1340-bend)/345,Math.abs(x-2680-bend*.72)/360);
+    const ridgeEnd=clamp((1-Math.abs(z-1510)/1230)*3,0,1);
+    const spur=Math.max(0,1-wall);
+    const folds=.64+.25*Math.cos(z*.0082)+.11*Math.cos(z*.024+wall*3);
+    const alpine=spur*spur*(3-2*spur)*ridgeEnd*clamp(folds+(n-.5)*.22+ridge*.09,0,1);
     const p = (j*SIZE+i)*4;
     map[p] = Math.round(clamp(height/140,0,1)*255);
     map[p+1] = Math.round(255*(.7*noise(u*9,v*9,9)+.3*detail));
     map[p+2] = Math.round(255*n);
-    map[p+3] = 255;
+    map[p+3] = Math.round(alpine*255);
   }
   return map;
 }
@@ -99,9 +108,12 @@ export function surface(x, z) {
   const data = terrainTexture();
   const u = x/TILE*SIZE-.5, v = z/TILE*SIZE-.5;
   const i = Math.floor(u), j = Math.floor(v);
-  const h = (a,b) => data[4*(wrap(b,SIZE)*SIZE+wrap(a,SIZE))];
+  const h = (a,b) => {
+    const p=4*(wrap(b,SIZE)*SIZE+wrap(a,SIZE));
+    return (data[p]*140+data[p+3]*ALPINE_RELIEF)/255;
+  };
   const value = mix(mix(h(i,j),h(i+1,j),u-i),mix(h(i,j+1),h(i+1,j+1),u-i),v-j);
-  return Math.max(WATER,value*140/255);
+  return Math.max(WATER,value);
 }
 
 export function clearLine(from, to) {

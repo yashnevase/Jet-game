@@ -198,6 +198,15 @@ class SoundEngine {
     }
   }
 
+  flareRelease() {
+    if (!this.live) return;
+    for(const delay of [0,.07]){
+      this.burst({type:'bandpass',f0:1800,f1:510,q:.8,dur:.12,gain:.23,delay});
+      this.tone({type:'sine',f0:140,f1:53,dur:.08,gain:.17,delay});
+    }
+    this.burst({type:'highpass',f0:3200,f1:1500,dur:.36,gain:.08,delay:.09});
+  }
+
   missileLaunch() {
     if (!this.live) return;
     // pneumatic ejector clunk, then motor ignition and a long whoosh

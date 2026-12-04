@@ -34,12 +34,10 @@ function makeProgram(gl,vertex,fragment) {
 }
 
 function groundGrid() {
-  const half=40, side=half*2+1;
-  const offsets=Array.from({length:side},(_,i)=>{
-    const n=i-half;
-    const extra=Math.max(0,Math.abs(n)-24);
-    return n*16+Math.sign(n)*extra*extra*20;
-  });
+  const half=88, side=half*2+1;
+  // A recenter moves the boundary only. Every overlapping triangle retains
+  // the same world vertices and diagonal, including on the distant skyline.
+  const offsets=Array.from({length:side},(_,i)=>(i-half)*48);
   const vertices=new Float32Array(side*side*2);
   const indices=new Uint16Array((side-1)**2*6);
   let j=0, k=0;

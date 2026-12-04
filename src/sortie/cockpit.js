@@ -1,5 +1,5 @@
 import { clamp } from './world.js';
-import { LOCK_DELAY } from './simulation.js';
+import { LOCK_DELAY, TOP_SPEED } from './simulation.js';
 
 function dial(c,x,y,r,label,value,ratio) {
   c.fillStyle='#0c1720';
@@ -40,6 +40,9 @@ export function drawCockpit(view,g,alt) {
   c.restore();
   c.save();
   c.translate(0,dashBottom-620*dashScale);
+  // Seat-relative motion belongs to the instrument panel. Keep terrain and
+  // aiming symbology registered to the view during a bank.
+  c.translate(Math.sin(p.bank)*w*.005,Math.sin(p.pitch)*h*.004);
   c.scale(w/1000,dashScale);
   shape([[55,519],[170,488],[257,392],[268,391],[182,504],[63,535]],frame,trim);
   shape([[945,519],[830,488],[743,392],[732,391],[818,504],[937,535]],frame,trim);
@@ -55,12 +58,16 @@ export function drawCockpit(view,g,alt) {
   const heading=(Math.round(p.yaw*180/Math.PI)+360)%360;
   c.font='600 14px monospace';c.textAlign='center';c.fillStyle='#c9f9d4';
   c.fillText('HDG '+String(heading).padStart(3,'0'),500,546);
-  c.fillText('AGM '+g.missiles+'  GBU '+g.bombs,500,565);
+  c.fillText('AGM '+(g.loadout.missiles?g.missiles:'—')+'  GBU '+(g.loadout.bombs?g.bombs:'—'),500,565);
   const locked=g.lockTime>=LOCK_DELAY;
   c.fillStyle=g.groundWarning?'#ff8962':locked?'#fcdf8d':'#a4c5bf';
   c.fillText(g.groundWarning?'PULL UP':locked?'LOCKED':'WEAPONS LIVE',500,584);
-  dial(c,334,572,31,'SPD',Math.round(p.speed),p.speed/270);
+  dial(c,334,572,31,'SPD',Math.round(p.speed),p.speed/TOP_SPEED);
   dial(c,666,572,31,'ALT',alt,alt/350);
+  for(const [x,level,color] of [[380,p.hp/100,'#95ddae'],[609,p.boost,'#ffc472']]){
+    c.fillStyle='#0c1720';c.fillRect(x-2,545,12,47);
+    for(let i=0;i<7;i++){c.fillStyle=(i+.5)/7<=level?color:'#354956';c.fillRect(x,585-i*6,8,4);}
+  }
 
   const lights=[['BURN',p.boost>.6],['HIT',g.time-g.lastDamage<.24],['LOCK',locked]];
   for (let i=0;i<lights.length;i++) {

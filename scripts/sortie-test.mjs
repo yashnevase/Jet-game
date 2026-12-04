@@ -4,7 +4,7 @@ import { FlightView } from '../src/sortie/view.js';
 import { angle, dot, length, sub, surface, TILE } from '../src/sortie/world.js';
 
 const sound = {
-  engine() {}, gpwsWarning() {}, shoot() {}, missileLaunch() {},
+  engine() {}, gpwsWarning() {}, shoot() {}, missileLaunch() {}, flareRelease() {},
   hitmarker() {}, hullHit() {}, explode() {}, incomingTick() {}, lockPing() {}, bombDrop() {}, enemyFire() {},
 };
 function fly(g, seconds, input = {}) {
@@ -21,6 +21,38 @@ assert.equal(sortie.kills,1);
 assert.equal(sortie.score,TYPES.radar.value);
 assert.ok(!sortie.enemies.some(e => e.type==='radar' && e.pos[0]===2020));
 console.log('PASS opening radar lock, guided hit, score and held-key missile limit');
+
+const training = new Sortie(sound,12);
+training.loadout = {...training.loadout, plane:'tejas', gun:'spread', missiles:false, bombs:false};
+training.reset();
+training.p.pos[1]=1800;
+training.enemies=[];
+training.nextSiteCheck=Infinity;
+training.damage(20,'Training hit');
+training.update(STEP,{fire:true,bomb:true,missile:true});
+assert.equal(training.shots.length,3);
+assert.ok(training.shots.every(s=>s.kind==='gun'));
+assert.equal(training.repairing,false);
+fly(training,1);
+assert.equal(training.shots.length,0);
+const damagedHP=training.p.hp;
+fly(training,.45,{boost:true});
+assert.ok(training.p.hp>damagedHP);
+const boostedHP=training.p.hp;
+fly(training,.5,{fire:true});
+assert.ok(training.p.hp>boostedHP);
+const inbound=[...training.p.pos];
+inbound[2]-=100;
+training.shoot('seeker',inbound,[0,0,1],225,3,21,training.p);
+training.update(STEP,{flare:true});
+const diverted=training.shots.find(s=>s.kind==='seeker');
+assert.equal(diverted.target,training.flares[0]);
+assert.equal(diverted.diverted,true);
+training.shots=[];
+training.shoot('missile',inbound,[0,0,-1],365,30,65);
+for(let i=0;i<190;i++)training.updateShots(STEP);
+assert.equal(training.shots.length,0);
+console.log('PASS loadout, projectile range, cruise repair and flare diversion');
 
 const radar = new Sortie(sound);
 radar.time = 8;
@@ -48,7 +80,7 @@ assert.equal(chain.mult,2);
 assert.equal(chain.score,3*Math.round(TYPES.flak.value*1.5)+Math.round(TYPES.flak.value*3));
 chain.damage(15,'Airframe lost');
 chain.damage(15,'Airframe lost');
-assert.equal(chain.p.hp,85);
+assert.equal(chain.p.hp,100-15*chain.stats.armor);
 chain.damage(100,'Terrain impact',true);
 assert.equal(chain.over,'Terrain impact');
 assert.equal(chain.p.hp,0);
@@ -78,7 +110,7 @@ const loops=new Sortie(sound,12);
 const chase=Object.assign(Object.create(FlightView.prototype),{width:1100,height:680,cockpit:false,boom:null});
 const cockpit=Object.assign(Object.create(FlightView.prototype),{width:390,height:844,cockpit:true,boom:null});
 let rotations=0;
-for (let i=0;i<228;i++) {
+for (let i=0;i<Math.ceil(228/loops.stats.turn);i++) {
   const previous=loops.p.pitch;
   loops.update(STEP,{pitch:1});
   rotations+=angle(loops.p.pitch-previous);
@@ -97,7 +129,7 @@ assert.ok(length(sub(chase.eye,loops.p.pos))>cruiseBoom+17);
 const boosted=new Sortie(sound);
 boosted.p.pos[1]=420;
 fly(boosted,2,{boost:true});
-assert.ok(boosted.p.speed>215 && boosted.p.speed<=TOP_SPEED);
+assert.ok(boosted.p.speed>330 && boosted.p.speed<=TOP_SPEED);
 fly(boosted,1,{brake:true});
 assert.ok(boosted.p.speed<120);
 console.log('PASS full vertical loop, chase framing, cockpit basis, boost pullback and airbrake');

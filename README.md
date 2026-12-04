@@ -1,7 +1,7 @@
 # LOWLINE
 
 Run `npm install` and `npm run dev` from this folder to play the **3D Island Sortie**.
-Choose **Scramble Flight** to start or **Classic Flight** for the original side-view mode.
+Choose **Modifications** for a rotating preview of each aircraft and its loadout. **Scramble Flight** starts the 3D game. The original side-view game is preserved in the project with its menu button commented out.
 
 | Island Sortie controls | Keyboard |
 |---|---|
@@ -13,10 +13,13 @@ Choose **Scramble Flight** to start or **Classic Flight** for the original side-
 | Cannon | Space / Z |
 | Guided missile | X / M |
 | Gravity bombs, hold for a four-bomb ripple | B / C |
+| Release flares | F |
 | Chase / cockpit camera | V |
 | Pause / sound | Esc or P / N |
 
-Touch controls appear on touch-first displays. Keep a target near the sight until
+Settings saves keyboard bindings on this device. A standard controller uses the left stick for steering, A for cannon, B for flares, X for missiles, Y for bombs, bumpers for rolls, LT for braking, RT for boost, View for camera and Start for pause. Use the D-pad and A in menus.
+
+Landscape touch controls put steering under the left thumb and flight actions on the right. Hull repair begins automatically 0.75 seconds after the last hit, including while firing or boosting. Repair restores 14 hull points per second in cruise and 7 at full boost. Standard gamepad triggers provide proportional thrust and braking. Keep a target near the sight until
 the HUD shows **LOCKED**, then fire a guided missile. Watch the radar and altitude
 on the way out. Radar outposts summon interceptors, helicopters patrol the
 approaches, and cutters and destroyers defend the channels. Armored batteries

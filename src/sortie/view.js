@@ -1,10 +1,13 @@
+import {hangarModels,paints} from './hangarModels.js';
+import {aircraft} from './options.js';
+import {litFace,sunset} from './meshLighting.js';
 import { TerrainRenderer } from './terrainRenderer.js';
 import { airframe, liveries } from './airframe.js';
 import { buildScenery, drawGrove, drawUnit } from './units.js';
 import { drawCockpit } from './cockpit.js';
 import { drawCombatEffects, drawMuzzle } from './combatEffects.js';
 import { add, angle, clamp, clearLine, cross, direction, dot, flightBasis, length, mix, scale, sub, surface, unit, WATER } from './world.js';
-import { bombImpact, LOCK_DELAY, TYPES, WARNING_TIME } from './simulation.js';
+import { bombImpact, LOCK_DELAY, REPAIR_DELAY, TYPES, WARNING_TIME } from './simulation.js';
 
 const UP = [0,1,0];
 
@@ -14,10 +17,12 @@ export class FlightView {
     this.hud=hud;
     this.ctx=hud.getContext('2d',{alpha:true});
     if (!this.ctx) throw new Error('Canvas 2D could not start.');
+    this.spriteLayer=document.createElement('canvas').getContext('2d');
     try { this.gl=world.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'}); }
     catch { this.gl=null; }
     this.quality=0;
     this.slow=0;
+    this.fast=0;
     this.cockpit=false;
     this.restoreWorld();
     this.reset();
@@ -47,12 +52,11 @@ export class FlightView {
     this.boom=null;
     this.trail=[];
     this.lastTrail=-1;
+    this.airTravel=0;
   }
 
   switchCamera() {
     this.cockpit=!this.cockpit;
-    this.eye=null;
-    this.boom=null;
     return this.cockpit;
   }
 
@@ -68,7 +72,7 @@ export class FlightView {
       this.hud.height=h;
     }
     if (this.terrain) {
-      const target=[980,800,640,490][this.quality];
+      const target=(this.pixels?.62:1)*[980,800,640,490][this.quality];
       const factor=Math.min(1,target/Math.max(width,height));
       const rw=Math.max(1,Math.round(width*factor)),rh=Math.max(1,Math.round(height*factor));
       if (this.world.width!==rw || this.world.height!==rh) {
@@ -81,10 +85,13 @@ export class FlightView {
   }
 
   camera(p,dt,shake,time) {
-    const frame=flightBasis(p.yaw,p.pitch,this.cockpit?p.roll:p.bank*.24);
+    const goalBlend=this.cockpit?1:0;
+    this.cameraMix=(this.cameraMix??goalBlend)+clamp(goalBlend-(this.cameraMix??goalBlend),-dt*1.35,dt*1.35);
+    const blend=this.cameraMix*this.cameraMix*(3-2*this.cameraMix);
+    const frame=flightBasis(p.yaw,p.pitch,p.bank*.24+angle(p.roll-p.bank*.24)*blend);
     const nose=frame.forward;
     let viewUp=frame.up;
-    if (this.cockpit) {
+    if (blend>=1) {
       this.eye=add(p.pos,add(scale(nose,4.7),scale(viewUp,2.4)));
       this.forward=nose;
     } else {
@@ -103,15 +110,18 @@ export class FlightView {
       viewUp=unit(cross(unit(cross(axis,frame.up)),axis));
       if (length(viewUp)<.5) viewUp=unit(cross(frame.right,axis));
       this.forward=unit(add(axis,scale(viewUp,.17)));
+      const seat=add(p.pos,add(scale(nose,4.7),scale(frame.up,2.4)));
+      this.eye=this.eye.map((v,i)=>mix(v,seat[i],blend));
+      this.forward=unit(this.forward.map((v,i)=>mix(v,nose[i],blend)));
     }
     this.eye[1]=Math.max(this.eye[1],surface(this.eye[0],this.eye[2])+2);
     const horizontal=unit(cross(this.forward,viewUp));
     const basisUp=cross(horizontal,this.forward);
-    const jolt=shake*(this.cockpit?.007:.023);
+    const jolt=shake*mix(.023,.007,blend);
     this.forward=unit(add(this.forward,add(scale(horizontal,Math.sin(time*108)*jolt),scale(basisUp,Math.cos(time*97)*jolt))));
     this.right=unit(cross(this.forward,basisUp));
     this.up=cross(this.right,this.forward);
-    this.fov=(this.cockpit?.56:.57)+p.boost*.085+Math.max(0,this.height/this.width-1)*.18;
+    this.fov=.57+p.boost*.14+Math.max(0,this.height/this.width-1)*.18;
     this.focal=this.height/(2*this.fov);
   }
 
@@ -175,36 +185,44 @@ export class FlightView {
   }
 
   mesh(model,at,colors) {
+    const origin=at([0,0,0]);
+    const axes=[[1,0,0],[0,1,0],[0,0,1]].map(v=>unit(sub(at(v),origin)));
+    const eye=sub(this.eye,origin);
+    const viewer=axes.map(axis=>dot(axis,eye));
+    const light=axes.map(axis=>dot(axis,sunset));
     const projected=new Map();
     const emit=v=>{
       if (!projected.has(v)) projected.set(v,this.project(at(v)));
       return projected.get(v);
     };
     const faces=[];
-    for (const {points,tone} of model) {
+    for (const face of model) {
+      const {points,tone}=face;
       const screen=points.map(emit);
-      if (screen.every(Boolean)) faces.push({screen,tone,depth:screen.reduce((n,v)=>n+v[2],0)/screen.length});
+      if (screen.every(Boolean)) faces.push({screen,fill:litFace(face,colors[tone],light,viewer),depth:screen.reduce((n,v)=>n+v[2],0)/screen.length});
     }
     faces.sort((a,b)=>b.depth-a.depth);
-    for (const face of faces) this.poly(face.screen,colors[face.tone]);
+    for (const face of faces) this.poly(face.screen,face.fill);
   }
 
   jet(p,player,time) {
     const {forward:f,right:r,up:u}=flightBasis(p.yaw,p.pitch,p.roll);
+    const size=player?1.27:1.12;
     const at=([x,y,z])=>[
-      p.pos[0]+r[0]*x+u[0]*y+f[0]*z,
-      p.pos[1]+r[1]*x+u[1]*y+f[1]*z,
-      p.pos[2]+r[2]*x+u[2]*y+f[2]*z,
+      p.pos[0]+size*(r[0]*x+u[0]*y+f[0]*z),
+      p.pos[1]+size*(r[1]*x+u[1]*y+f[1]*z),
+      p.pos[2]+size*(r[2]*x+u[2]*y+f[2]*z),
     ];
+    const engines=player?(aircraft[p.plane]?.engines || aircraft.sukhoi.engines):aircraft.sukhoi.engines;
     const behind=dot(f,sub(p.pos,this.eye))>0;
-    if (player && p.boost>.14) for (const x of [-2.38,2.38]) {
+    if (player && p.boost>.14) for (const x of engines) {
       const t=-11-p.boost*(10+2*Math.sin(time*63+x));
       this.poly([[x-1,-.27,-9.9],[x,-.27,t],[x+1,-.27,-9.9],[x,-.53,-11]].map(v=>this.project(at(v))),'#ff8458');
       this.poly([[x-.52,-.39,-10],[x,-.37,-11+(t+11)*.67],[x+.52,-.39,-10]].map(v=>this.project(at(v))),'#ffe4ad');
     }
-    const colors=player?liveries.player:liveries.enemy;
-    this.mesh(airframe,at,colors);
-    if (behind) for (const x of [-2.38,2.38]) {
+    const colors=player?(paints[p.plane]||liveries.player):liveries.enemy;
+    this.mesh(player?(hangarModels[p.plane]||airframe):airframe,at,colors);
+    if (behind) for (const x of engines) {
       const nozzle=(radius,fill)=>this.poly(Array.from({length:10},(_,i)=>{
         const a=i*Math.PI*.2;
         return this.project(at([x+Math.cos(a)*radius,-.32+Math.sin(a)*radius*.9,-10]));
@@ -214,6 +232,22 @@ export class FlightView {
       nozzle(.47,p.boost>.15?'#ffd89d':'#b56955');
     }
     if (player) return [-10.7,10.7].map(x=>at([x,0,-5]));
+  }
+
+  aircraftShadow(p,helicopter=false) {
+    const ground=surface(p.pos[0],p.pos[2]);
+    const altitude=p.pos[1]-ground;
+    if(altitude<0 || altitude>150)return;
+    const [x,,z]=p.pos;
+    const f=direction(p.yaw,0),r=cross(f,UP);
+    const outline=helicopter?[[0,9],[3,4],[8,1],[7,-2],[2,-3],[0,-16],[-2,-3],[-7,-2],[-8,1],[-3,4]]:
+      [[0,12],[2,3],[10,-5],[2,-6],[4,-9],[0,-8],[-4,-9],[-2,-6],[-10,-5],[-2,3]];
+    const points=outline.map(([a,b])=>{
+      const px=x+r[0]*a+f[0]*b-sunset[0]*altitude*1.9;
+      const pz=z+r[2]*a+f[2]*b-sunset[2]*altitude*1.9;
+      return this.project([px,surface(px,pz)+.4,pz]);
+    });
+    this.poly(points,'rgba(31,38,62,'+(.38*(1-altitude/150))+')');
   }
 
   drawCombatants(visible,g) {
@@ -233,6 +267,16 @@ export class FlightView {
     }
     layers.sort((a,b)=>b.depth-a.depth);
     for (const {grove,unit} of layers) {
+      if(unit?.smoke){
+        for(const puff of unit.smoke){
+          const age=g.time-puff.t;
+          const s=this.project(add(puff.p,[age*2,age*6,0]));
+          if(!s || age>.85)continue;
+          const radius=clamp(this.focal*(.65+age*3)/s[2],.65,12);
+          this.ctx.fillStyle='rgba(55,53,64,'+(.54*(1-age/.85))+')';
+          this.ctx.fillRect(s[0]-radius,s[1]-radius,radius*2,radius*1.6);
+        }
+      }
       if (grove) drawGrove(this,grove);
       else if (unit.type==='jet') this.jet(unit,false,g.time);
       else drawUnit(this,unit,g.time);
@@ -252,9 +296,13 @@ export class FlightView {
   draw(g,dt,active,alpha=1) {
     if (active && this.terrain) {
       this.slow=dt>.022?this.slow+dt:Math.max(0,this.slow-dt*.7);
+      this.fast=dt<.0185?this.fast+dt:Math.max(0,this.fast-dt*4);
       if (this.slow>.40 && this.quality<3) {
         this.quality++;
-        this.slow=0;
+        this.fast=this.slow=0;
+      }else if(this.fast>4 && this.quality>0){
+        this.quality--;
+        this.fast=this.slow=0;
       }
     }
     if (!this.resize()) return;
@@ -272,16 +320,46 @@ export class FlightView {
       const v=this.project(e.pos);
       return v && v[0]>-120 && v[0]<w+120 && v[1]>-120 && v[1]<h+120 && clearLine(this.eye,e.pos);
     });
+    // Rasterize the world objects together, then compose the instruments at
+    // display resolution so that small lettering stays legible on a phone.
+    const sprites=this.pixels && this.spriteLayer;
+    if(sprites){
+      const scale=Math.min(1,450/h,940/w);
+      const sw=Math.max(1,Math.round(w*scale)),sh=Math.max(1,Math.round(h*scale));
+      if(sprites.canvas.width!==sw)sprites.canvas.width=sw;
+      if(sprites.canvas.height!==sh)sprites.canvas.height=sh;
+      sprites.setTransform(sw/w,0,0,sh/h,0,0);
+      sprites.clearRect(0,0,w,h);
+      this.ctx=sprites;
+    }
+    for(const e of visible)if(e.type==='jet'||e.type==='chopper')this.aircraftShadow(e,e.type==='chopper');
+    if(p.hp)this.aircraftShadow(pose);
     this.drawCombatants(visible,g);
+    if(active){
+      this.airTravel+=pose.speed*dt;
+      const focus=this.project(add(pose.pos,scale(direction(pose.yaw,pose.pitch),1200)));
+      if(focus && pose.boost>.08){
+        for(let i=0;i<24;i++){
+          const a=i*2.39996;
+          const t=(this.airTravel*(.0028+.0003*(i%4))+i*.618)%1;
+          const radial=.65+t*t*.95,dx=Math.cos(a)*w*.52,dy=Math.sin(a)*h*.52;
+          const opacity=pose.boost*Math.sin(t*Math.PI)*.32;
+          this.line([focus[0]+dx*radial,focus[1]+dy*radial],[focus[0]+dx*(radial+t*.085),focus[1]+dy*(radial+t*.085)],'rgba(219,242,245,'+opacity+')',1);
+        }
+      }
+    }
     drawCombatEffects(this,g);
-    if (!this.cockpit) {
+    if (this.cameraMix<.79) {
       this.drawWake(g);
       for (let i=1;i<this.trail.length;i++) {
         const a=this.trail[i-1],b=this.trail[i];
         const opacity=Math.max(0,.44*(1-(g.time-a.t)/.84));
         for (let wing=0;wing<2;wing++) this.line(this.project(a.tips[wing]),this.project(b.tips[wing]),'rgba(214,241,248,'+opacity+')',1.1);
       }
+      this.ctx.save();
+      this.ctx.globalAlpha=1-clamp((this.cameraMix-.32)/.42,0,1);
       const tips=p.hp?this.jet(pose,true,g.time):null;
+      this.ctx.restore();
       if (tips && active && g.time-this.lastTrail>=.032) {
         this.trail.push({tips,t:g.time});
         this.lastTrail=g.time;
@@ -289,7 +367,16 @@ export class FlightView {
     }
     this.trail=this.trail.filter(t=>g.time-t.t<.84);
     drawMuzzle(this,g,pose);
-    if (this.cockpit) drawCockpit(this,g,Math.round(p.pos[1]-surface(p.pos[0],p.pos[2])));
+    if(sprites){
+      this.ctx=c;
+      c.imageSmoothingEnabled=false;
+      c.drawImage(sprites.canvas,0,0,w,h);
+    }
+    if (this.cameraMix>.5){
+      c.save();const panel=(this.cameraMix-.5)*2;c.globalAlpha=panel*panel*(3-2*panel);
+      c.translate(0,(1-c.globalAlpha)*h*.09);
+      drawCockpit(this,g,Math.round(p.pos[1]-surface(p.pos[0],p.pos[2])));c.restore();
+    }
     if (active) this.drawHud(g,visible,pose);
   }
 
@@ -326,19 +413,25 @@ export class FlightView {
     };
     c.fillStyle='#101d2ad9'; c.fillRect(pad,22,small?95:145,5);
     c.fillStyle=p.hp<35?'#ff785d':'#b5edd6'; c.fillRect(pad,22,(small?95:145)*p.hp/100,5);
-    text('HULL '+p.hp+'%',pad,44);
+    text((g.repairing?'REPAIR ':'HULL ')+Math.ceil(p.hp)+'%',pad,44);
+    if(p.hp<100 && !g.repairing){
+      const hint='REPAIR IN '+Math.max(0,REPAIR_DELAY-(g.time-g.lastDamage)).toFixed(1)+' S';
+      text(hint,pad,100,'#cdf5e4','left',10);
+    }
     text(g.score.toLocaleString(),w/2,32,'#fff5d7','center',23);
     text('THREAT '+g.tier,w-pad,61,'#ffe2a8','right');
     text(Math.round(p.speed)+' M/S',pad,65);
     text('ALT '+alt+' M',pad,83,alt<28?'#ffad81':'#edf8ee');
-    text('AGM '+g.missiles+'  GBU '+g.bombs,w-pad,79,'#ffe2a8','right');
+    text((g.loadout.missiles?'AGM '+g.missiles+'  ':'')+(g.loadout.bombs?'GBU '+g.bombs+'  ':'')+(g.nextFlare<=g.time?'FLR READY':'FLR '+Math.ceil(g.nextFlare-g.time)),w-pad,79,'#ffe2a8','right');
     const aim = this.project(add(pose.pos,scale(direction(pose.yaw,pose.pitch),400)));
-    if (this.cockpit && w>=470) {
+    if (this.cameraMix>.45 && w>=470) {
+      c.save();c.globalAlpha=clamp((this.cameraMix-.45)/.55,0,1);
       const heading=(Math.round(pose.yaw*180/Math.PI)+360)%360;
       text(String(heading).padStart(3,'0')+'°',w/2,h*.25,'#b7f6cb','center',13);
       const tint='#b7f6cba1';
       this.line([w/2-42,h*.265],[w/2+42,h*.265],tint,1);
       for (const x of [-42,-21,0,21,42]) this.line([w/2+x,h*.265],[w/2+x,h*.265+4],tint,1);
+      c.restore();
     }
     if (aim) {
       const [x,y] = aim;
@@ -354,7 +447,7 @@ export class FlightView {
         }
       }
     }
-    if (g.bombs && alt<450 && Math.sin(pose.pitch)<-.11) {
+    if (g.loadout.bombs && g.bombs && alt<450 && Math.sin(pose.pitch)<-.11) {
       const impact=bombImpact(pose);
       const marker=impact && this.project(impact);
       if (marker && marker[0]>20 && marker[0]<w-20 && marker[1]>112 && marker[1]<h*.72) {

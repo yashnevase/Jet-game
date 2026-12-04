@@ -1,3 +1,4 @@
+import {aircraft,defaults} from './options.js';
 import { audio } from '../game/audio.js';
 import { COMBAT, ORDNANCE } from '../game/constants.js';
 import { add, angle, clamp, clearLine, direction, dot, flightBasis, length, mix, nearbySites, scale, sub, surface, unit, WATER } from './world.js';
@@ -11,7 +12,8 @@ export const TYPES = {
   chopper: { name: 'ATTACK CHOPPER', hp: 74, radius: 15, value: 285 },
 };
 export const STEP = 1 / 60;
-export const TOP_SPEED = 270;
+export const REPAIR_DELAY = .75;
+export const TOP_SPEED = 400;
 export const MAX_ENEMIES = 24;
 export const WARNING_TIME = { artillery:.93, destroyer:.82, flak:.68, chopper:.55, jet:.55 };
 const aimAt = (p, q) => unit(sub(q, p));
@@ -20,6 +22,7 @@ const yawOf = d => Math.atan2(d[0], -d[2]);
 const isShip = type => type === 'flak' || type === 'destroyer';
 const isAir = type => type === 'jet' || type === 'chopper';
 const BOMB_GRAVITY = 104;
+const SHOT_RANGE = {gun:500, missile:1120, seeker:670, hostile:740};
 export const LOCK_DELAY = .36;
 
 export function bombImpact(p) {
@@ -36,6 +39,7 @@ export class Sortie {
   constructor(sound = audio, seed = Math.floor(Math.random()*0x100000000)) {
     this.sound = sound;
     this.seed = seed;
+    this.loadout={...defaults};
     this.reset();
   }
 
@@ -57,6 +61,10 @@ export class Sortie {
     this.nextBomb=0;
     this.bombSince=null;
     this.bombRipple=0;
+    this.stats=aircraft[this.loadout.plane] || aircraft.sukhoi;
+    this.flares=[];
+    this.nextFlare=0;
+    this.repairing=false;
     this.nextGun = 0;
     this.nextMissile = 0;
     this.missileHeld = false;
@@ -79,6 +87,7 @@ export class Sortie {
     this.message = 'Destroy the radar before it calls reinforcements';
     this.messageUntil = 7;
     this.p = { pos: [1920, 166, 2640], yaw: .16, pitch: 0, roll: 0, bank: 0, turnRate: 0, pitchRate:0, speed: 150, boost: 0, hp: 100 };
+    this.p.plane=this.loadout.plane;
     this.previous = this.p;
     this.spawn('flak', 2460, 2180);
     this.spawn('chopper',1680,2220,surface(1680,2220)+74).actionAt=4.6;
@@ -141,12 +150,30 @@ export class Sortie {
     this.refreshSites();
     this.acquire(dt);
     this.weapons(input);
+    this.repairing=this.p.hp<100 && this.time-this.lastDamage>=REPAIR_DELAY;
+    if(this.repairing)this.p.hp=Math.min(100,this.p.hp+dt*(14-7*this.p.boost));
+    this.flares=this.flares.filter(f=>this.time-f.born<2.1);
+    if(input.flare && this.time>=this.nextFlare){
+      const basis=flightBasis(this.p.yaw,this.p.pitch,this.p.roll);
+      this.nextFlare=this.time+3;
+      this.sound.flareRelease();
+      for(const side of [-1,1])for(const fan of [0,1,2]){
+        const pos=add(add(this.p.pos,scale(basis.forward,-8)),scale(basis.right,side*3.5));
+        const drift=add(scale(basis.right,side*(32+fan*14)),scale(basis.up,10-fan*11));
+        this.flares.push({born:this.time,pos,velocity:add(drift,scale(basis.forward,this.p.speed*(.86-.05*fan))),trail:[pos],nextSample:this.time+.05});
+      }
+    }
+    for(const f of this.flares){
+      f.velocity=scale(f.velocity,Math.exp(-dt*.56));f.velocity[1]-=20*dt;
+      f.pos=add(f.pos,scale(f.velocity,dt));
+      if(this.time>=f.nextSample){f.nextSample=this.time+.05;f.trail.push(f.pos);if(f.trail.length>14)f.trail.shift();}
+    }
     this.director();
     this.enemies.forEach(enemy => this.updateEnemy(enemy,dt));
     this.updateShots(dt);
     this.enemies = this.enemies.filter(e=>e.hp>0 && (e.site?this.sites.has(e.site):length(sub(e.pos,this.p.pos))<2250));
     this.incoming=this.enemies.some(e=>e.warningAt!==null) ||
-      this.shots.some(s=>s.kind==='shell' && length(sub(s.pos,this.p.pos))<285);
+      this.shots.some(s=>(s.kind==='seeker' && !s.diverted) || (s.kind==='shell' && length(sub(s.pos,this.p.pos))<285));
     this.effects = this.effects.filter(e => this.time-e.start < e.duration);
   }
 
@@ -154,7 +181,7 @@ export class Sortie {
     const p = this.p;
     const turn = clamp(input.turn || 0,-1,1);
     const pitch = clamp(input.pitch || 0,-1,1);
-    p.turnRate = toward(p.turnRate, turn*(1.74-p.boost*.30+(input.brake?.24:0)), 15, dt);
+    p.turnRate = toward(p.turnRate, turn*this.stats.turn*(1.74-p.boost*.30+(input.brake?.24:0)), 15, dt);
     p.yaw = angle(p.yaw + p.turnRate*dt);
     p.bank = toward(p.bank, -turn*1.14, turn ? 13 : 7, dt);
     const roll = Math.sign(input.roll || 0);
@@ -165,7 +192,7 @@ export class Sortie {
     this.rollHeld = Boolean(roll);
     const spin = clamp((this.time-this.rollStart)/.61,0,1);
     p.roll = p.bank + this.rollSide*2*Math.PI*spin*spin*(3-2*spin);
-    p.boost = toward(p.boost, input.boost && !input.brake ? 1 : 0, input.boost ? 5.6 : 3.5, dt);
+    p.boost = toward(p.boost, input.brake?0:Number(input.boost||0), input.boost ? 5.6 : 3.5, dt);
     const forward = direction(p.yaw,p.pitch);
     let clearance = Infinity;
     for (const seconds of [.2,.45,.75]) {
@@ -178,12 +205,12 @@ export class Sortie {
       this.groundAlarm = this.time + .65;
     }
     const trim = !pitch && clearance<15 && Math.abs(p.pitch)<.45 ? clamp((15-clearance)*.05,0,.85) : 0;
-    p.pitchRate=toward(p.pitchRate,pitch*(1.73-p.boost*.14)+trim,pitch?15:19,dt);
+    p.pitchRate=toward(p.pitchRate,pitch*this.stats.turn*(1.73-p.boost*.14)+trim,pitch?15:19,dt);
     p.pitch=angle(p.pitch+p.pitchRate*dt);
     // Thin air bleeds thrust during a climb while keeping the controls free.
     const climb=Math.sin(p.pitch);
     const thinAir=clamp((p.pos[1]-440)/450,0,1)*Math.max(0,climb);
-    p.speed=toward(p.speed,clamp(150+96*p.boost-climb*55-thinAir*78-(input.brake?65:0),74,TOP_SPEED),input.brake?3.4:1.9,dt);
+    p.speed=toward(p.speed,clamp(this.stats.speed*(178+178*p.boost)-climb*55-thinAir*78-96*(input.brake||0),74,TOP_SPEED),input.boost||input.brake?3.8:2.2,dt);
     p.pos = add(p.pos,scale(direction(p.yaw,p.pitch),p.speed*dt));
     const ground = surface(p.pos[0],p.pos[2]);
     if (p.pos[1] < ground+4) {
@@ -212,6 +239,7 @@ export class Sortie {
         quality = q;
       }
     }
+    if(!this.loadout.missiles)best=null;
     const hadLock = best === this.lock && this.lockTime >= LOCK_DELAY;
     this.lockTime = best && best === this.lock ? this.lockTime+dt : 0;
     this.lock = best;
@@ -222,24 +250,28 @@ export class Sortie {
     const p = this.p;
     const f = direction(p.yaw,p.pitch);
     if (input.fire && this.time >= this.nextGun) {
-      this.nextGun = this.time+.105;
+      const gun=this.loadout.gun;
+      this.nextGun=this.time+(gun==='heavy'?.32:gun==='spread'?.26:.105);
       this.lastGun = this.time;
       this.shake = Math.min(.42,this.shake+.15);
       const target = this.lock;
       const delta = target && sub(target.pos,p.pos);
       const aim = target && length(delta)<460 && dot(f,unit(delta))>.982 ? unit(delta) : f;
-      this.shoot('gun',add(p.pos,scale(aim,9)),aim,780,.68,13);
-      this.sound.shoot('mg');
+      const side=flightBasis(p.yaw,p.pitch,p.roll).right;
+      for(const offset of (gun==='spread'?[-.062,0,.062]:[0])){
+        this.shoot('gun',add(p.pos,scale(aim,9)),unit(add(aim,scale(side,offset))),780,.68,gun==='heavy'?40:gun==='spread'?10:13);
+      }
+      this.sound.shoot(gun==='heavy'?'cannon':gun==='spread'?'scatter':'mg');
     }
-    if (input.missile && !this.missileHeld && this.missiles > 0 && this.time >= this.nextMissile) {
+    if (this.loadout.missiles && input.missile && !this.missileHeld && this.missiles > 0 && this.time >= this.nextMissile) {
       this.nextMissile = this.time+ORDNANCE.MISSILE_CD;
       this.missiles--;
       this.shake = Math.max(this.shake,.44);
-      this.shoot('missile',add(p.pos,scale(f,10)),f,365,3.4,65,this.lockTime>=LOCK_DELAY ? this.lock : null);
+      this.shoot('missile',add(p.pos,scale(f,10)),f,p.speed+280,3.4,65,this.lockTime>=LOCK_DELAY ? this.lock : null);
       this.sound.missileLaunch();
     }
     this.missileHeld = Boolean(input.missile);
-    if (input.bomb) {
+    if (this.loadout.bombs && input.bomb) {
       if (this.bombSince===null) {
         this.bombSince=this.time;
         this.bombRipple=0;
@@ -263,7 +295,9 @@ export class Sortie {
   }
 
   shoot(kind,pos,dir,speed,life,damage,target = null) {
-    this.shots.push({ kind,pos,dir,speed,life,damage,target, born:this.time });
+    const shot={kind,pos,dir,speed,life,damage,target,born:this.time};
+    if(kind==='missile'||kind==='seeker'){shot.trail=[pos];shot.nextTrail=this.time+.05;}
+    this.shots.push(shot);
   }
 
   director() {
@@ -306,7 +340,8 @@ export class Sortie {
     const range={ artillery:650,destroyer:600,flak:460,jet:445,chopper:385 }[e.type];
     const forward=direction(e.yaw,e.pitch);
     const aligned=!isAir(e.type) || dot(forward,unit(delta))>(e.type==='jet'?.84:.77);
-    const visible=aligned && distance<range && clearLine(e.pos,p.pos);
+    const breakingOff=e.type==='jet' && e.breakUntil>this.time;
+    const visible=!breakingOff && aligned && distance<range && clearLine(e.pos,p.pos);
     // The coastal guns can lob over intervening ridges.
     const canShoot=e.type==='artillery'?distance<range && delta[1]<345:visible;
     if (e.warningAt!==null) {
@@ -342,9 +377,22 @@ export class Sortie {
     const speed=heli ? clamp((distance-125)*.78,0,105+this.tier*4)
       : Math.min(262,135+this.tier*10+clamp((distance-180)*.13,-32,38));
     const horizontal=scale(direction(e.yaw,0),speed);
+    if(heli){
+      const strafe=e.side*Math.sin(this.time*.71+e.phase)*clamp((260-distance)/120,0,1);
+      const lateral=direction(e.yaw+Math.PI/2,0);
+      horizontal[0]+=lateral[0]*strafe*34;
+      horizontal[2]+=lateral[2]*strafe*34;
+      e.roll=toward(e.roll,-turn*.18-strafe*.22,7,dt);
+    }
     const vertical=heli?clamp((targetY-y)*1.2,-45,50):Math.sin(e.pitch)*speed;
     e.pos=add(e.pos,[horizontal[0]*dt,vertical*dt,horizontal[2]*dt]);
     e.pos[1]=Math.max(e.pos[1],surface(e.pos[0],e.pos[2])+(heli?30:18));
+    if(e.hp<TYPES[e.type].hp*.55 && this.time>=(e.nextSmoke??0)){
+      e.nextSmoke=this.time+.095;
+      const trail=e.smoke??(e.smoke=[]);
+      trail.push({p:e.pos,t:this.time});
+      if(trail.length>9)trail.shift();
+    }
   }
 
   sail(e,dt) {
@@ -367,6 +415,13 @@ export class Sortie {
     const damage=10+Math.min(this.tier*2,20);
     const heavy=e.type==='artillery' || e.type==='destroyer';
     this.sound.enemyFire(heavy,distance);
+    e.salvoAt=this.time;
+    if ((e.type==='artillery'||e.type==='jet') && this.tier>=2 && distance>125 && this.time>=(e.nextSeeker??0)){
+      e.nextSeeker=this.time+13;
+      this.shoot('seeker',muzzle,aimAt(muzzle,p.pos),225,3,21,p);
+      this.announce('Missile inbound · release flares');
+      return;
+    }
     if (heavy) {
       const flight=clamp(distance/(e.type==='destroyer'?385:315),.85,1.95);
       const lead=add(p.pos,scale(v,flight*.89));
@@ -390,7 +445,14 @@ export class Sortie {
   updateShots(dt) {
     for (const s of this.shots) {
       s.life-=dt;
-      if (s.target?.hp>0) {
+      if(s.kind==='seeker' && s.target===this.p && this.flares.length && length(sub(s.pos,this.p.pos))<480){
+        s.target=this.flares[0];
+        s.diverted=true;
+      }
+      if(s.kind==='seeker' && s.diverted && length(sub(s.pos,s.target.pos))<18){
+        this.burst(s.pos,14);s.life=0;continue;
+      }
+      if (s.target?.hp>0 || s.diverted) {
         const desired=aimAt(s.pos,s.target.pos);
         s.dir=unit(s.dir.map((v,i)=>toward(v,desired[i],4.6,dt)));
       }
@@ -398,9 +460,14 @@ export class Sortie {
         s.velocity[1]-=BOMB_GRAVITY*dt;
         s.dir=unit(s.velocity);
       }
-      const next=add(s.pos,scale(s.velocity || scale(s.dir,s.speed),dt));
-      const hostile=s.kind==='hostile' || s.kind==='shell';
-      const targets=hostile?[this.p]:this.enemies;
+      const motion=s.velocity || scale(s.dir,s.speed);
+      const maxRange=SHOT_RANGE[s.kind];
+      const travel=length(motion)*dt;
+      s.traveled=(s.traveled||0)+travel;
+      if(maxRange && (s.traveled>maxRange || s.life<=0)){s.life=0;continue;}
+      const next=add(s.pos,scale(motion,dt));
+      const hostile=s.kind==='hostile' || s.kind==='shell' || s.kind==='seeker';
+      const targets=s.diverted?[]:hostile?[this.p]:this.enemies;
       const segment=sub(next,s.pos);
       const ground=surface(next[0],next[2]);
       if (next[1]<=ground || !clearLine(s.pos,next)) {
@@ -423,6 +490,11 @@ export class Sortie {
       if (s.kind==='shell' && s.life<=0 && s.fuse!==false) this.detonate(s,next);
       if (s.kind==='bomb' && s.life<=0 && s.fuse!==false) this.detonate(s,next);
       s.pos=next;
+      if(s.trail && this.time>=s.nextTrail){
+        s.nextTrail=this.time+.05;
+        s.trail.push(next);
+        if(s.trail.length>12)s.trail.shift();
+      }
     }
     this.shots=this.shots.filter(s=>s.life>0);
   }
@@ -446,6 +518,11 @@ export class Sortie {
     this.lastHit = this.time;
     this.sound.hitmarker(e.hp <= 0);
     if (e.hp > 0) {
+      if(e.type==='jet' && this.time>=(e.nextBreak??0)){
+        e.breakUntil=this.time+.95;
+        e.nextBreak=this.time+3.5;
+        e.warningAt=null;
+      }
       this.burst(e.pos,5);
       return;
     }
@@ -481,9 +558,10 @@ export class Sortie {
 
   damage(n,reason,force = false) {
     if (this.over || (!force && this.time < this.invulnerable)) return;
-    this.p.hp = Math.max(0,this.p.hp-n);
+    this.p.hp = Math.max(0,this.p.hp-(force?n:n*this.stats.armor));
     this.invulnerable = this.time+COMBAT.HULL_INV;
     this.lastDamage = this.time;
+    this.repairing=false;
     this.shake = Math.max(this.shake,.9);
     this.sound.hullHit(Math.min(1,n/30));
     if (this.p.hp === 0) {
