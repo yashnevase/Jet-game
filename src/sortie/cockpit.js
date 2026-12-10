@@ -58,7 +58,7 @@ export function drawCockpit(view,g,alt) {
   const heading=(Math.round(p.yaw*180/Math.PI)+360)%360;
   c.font='600 14px monospace';c.textAlign='center';c.fillStyle='#c9f9d4';
   c.fillText('HDG '+String(heading).padStart(3,'0'),500,546);
-  c.fillText('AGM '+(g.loadout.missiles?g.missiles:'—')+'  GBU '+(g.loadout.bombs?g.bombs:'—'),500,565);
+  c.fillText('AGM '+(g.loadout.missiles?(g.nextMissile>g.time?'…':'∞'):'—')+'  GBU '+(g.loadout.bombs?g.bombs:'—'),500,565);
   const locked=g.lockTime>=LOCK_DELAY;
   c.fillStyle=g.groundWarning?'#ff8962':locked?'#fcdf8d':'#a4c5bf';
   c.fillText(g.groundWarning?'PULL UP':locked?'LOCKED':'WEAPONS LIVE',500,584);

@@ -11,6 +11,14 @@ float heightAt(vec2 p){ vec4 sampleMap=texture(map,p/4096.);return sampleMap.r*1
 `;
 
 const atmosphere = `
+// Dither only the last fraction of a palette step. Keeping the pattern on
+// the render grid avoids the crawl of fine world-space noise during a roll.
+vec3 grade(vec3 c) {
+  ivec2 p=ivec2(gl_FragCoord.xy)&ivec2(1);
+  float threshold=float(2*(p.x^p.y)+p.y)*.25+.125;
+  const vec3 levels=vec3(39.,43.,39.);
+  return floor(clamp(c,0.,1.)*levels+threshold)/levels;
+}
 vec3 haze(vec3 ray) {
   float warm = pow(max(dot(normalize(ray.xz+vec2(.00001)),normalize(sun.xz)),0.),3.);
   return mix(vec3(.42,.47,.67),vec3(.99,.67,.42),warm);
@@ -18,9 +26,10 @@ vec3 haze(vec3 ray) {
 vec3 skyColor(vec3 ray) {
   float rise = max(ray.y,0.);
   float light = max(dot(ray,sun),0.);
-  vec3 c = mix(haze(ray),vec3(.24,.27,.49),smoothstep(0.,.68,rise));
+  vec3 c = mix(haze(ray),vec3(.18,.28,.50),smoothstep(0.,.76,rise));
   c += vec3(.43,.17,.08)*pow(light,14.);
-  return mix(c,vec3(1.,.93,.74),smoothstep(.9984,.9989,light));
+  c+=vec3(.26,.12,.034)*pow(light,112.);
+  return mix(c,vec3(1.,.95,.77),smoothstep(.9984,.9989,light));
 }
 float cloudDensity(vec2 p){
   vec2 q=p/16000.+vec2(time*.00029,-time*.00013);
@@ -55,14 +64,16 @@ void main(){
       float density=cloudDensity(p);
       float scallop=texture(map,p/2550.+vec2(time*.0011,level*.17)).g;
       density+=(scallop-.5)*.14;
-      float mask=smoothstep(.49+level*.034,.59+level*.034,density);
+      float mask=smoothstep(.49+level*.034,.56+level*.034,density);
       float edge=clamp((density-cloudDensity(p+sun.xz*145.))*3.+.55,0.,1.);
       float band=floor(clamp(edge*.73+level*.1+scallop*.12,0.,1.)*6.)/6.;
-      vec3 lit=mix(vec3(.43,.43,.60),vec3(1.,.84,.65),band);
-      c=mix(c,lit,mask*(1.-smoothstep(8000.,24000.,travel))*.88);
+      vec3 lit=mix(vec3(.35,.35,.54),vec3(1.,.83,.66),band);
+      float rim=(1.-mask)*smoothstep(.35,.85,edge);
+      lit+=vec3(.44,.26,.12)*rim;
+      c=mix(c,lit,mask*(1.-smoothstep(4700.,11500.,travel))*.9);
     }
   }
-  color=vec4(c,1.);
+  color=vec4(grade(c),1.);
 }`;
 
 export const groundVertex = `#version 300 es
@@ -99,7 +110,8 @@ void main(){
     vec3 n=normalize(vec3(.055*a+.025*rip+.041*swell,1.,.064*b-.022*rip+.035*swell));
     vec3 r=reflect(ray,n);
     float fren=pow(1.-clamp(-ray.y,0.,1.),3.);
-    vec3 base=mix(vec3(.34,.79,.74),vec3(.037,.32,.43),smoothstep(0.,30.,depth));
+    vec3 base=mix(vec3(.34,.79,.74),vec3(.045,.49,.55),smoothstep(0.,10.,depth));
+    base=mix(base,vec3(.035,.22,.36),smoothstep(10.,32.,depth));
     float currents=texture(map,p/980.+vec2(time*.0014,-time*.0006)).g;
     base+=vec3(.025,.092,.11)*currents;
     base+=vec3(.16,.25,.19)*smoothstep(.57,.98,rip*a)*exp(-depth*.33);
@@ -112,21 +124,19 @@ void main(){
     c=mix(c,mix(vec3(.17,.26,.29),vec3(.52,.60,.68),smoothstep(85.,230.,relief)),mirror*.74);
     float caustic=abs(sin(p.x*.21+b)+cos(p.y*.16+a+time*.6));
     c+=vec3(.10,.18,.14)*(1.-smoothstep(.025,.19,caustic))*exp(-depth*.19-distanceToEye*.006);
-    c+=vec3(1.,.69,.35)*pow(max(dot(r,sun),0.),58.)*.74;
+    float glint=max(dot(r,sun),0.);
+    c+=vec3(1.,.69,.35)*pow(glint,58.)*.58;
+    c+=vec3(.55,.44,.28)*smoothstep(.987,.999,glint)*smoothstep(-.4,.65,rip);
     float shore=1.-smoothstep(3.,10.,depth);
     float lip=1.-smoothstep(.35,2.15,abs(depth-1.5-.75*a));
     float breakers=pow(max(0.,sin(depth*2.3+time*1.8+b*.71)),8.);
-    float foam=max(lip,shore*breakers*.62)*smoothstep(-.72,.77,b+.55*rip);
-    c=mix(c,vec3(.79,.93,.85),foam*.73);
-    // Small broken ice pans in cold channels. World-space cells keep them
-    // anchored as the camera rolls and the distance fade prevents shimmer.
-    vec2 floeUV=(p+vec2(time*.48,time*.16))/32.;
-    vec2 cell=floor(floeUV),local=fract(floeUV)-.5;
-    vec2 seed=texture(map,(cell+.5)/384.).gb;
-    local-=.33*(seed-.5);
-    float edge=max(max(abs(local.x)*1.1,abs(local.y)*1.4),abs(local.x+local.y)*.87);
-    float ice=(1.-smoothstep(.10,.13,edge))*smoothstep(.58,.71,seed.x)*smoothstep(3.,13.,depth)*(1.-smoothstep(220.,650.,distanceToEye));
-    c=mix(c,vec3(.60,.83,.79),ice*.25);
+    float foam=max(lip,shore*breakers*.72)*smoothstep(-.72,.77,b+.55*rip);
+    foam=max(foam,1.-smoothstep(.45,1.1,depth));
+    c=mix(c,vec3(.82,.98,.89),foam*.88);
+    // Wavy, broken silver caps rather than a repeating grid of squares.
+    float streak=sin(p.y*.49+p.x*.094+time*2.1+1.32*a);
+    float whitecap=smoothstep(.91,.992,streak)*smoothstep(.57,.93,rip*.6+b*.4);
+    c+=vec3(.40,.47,.41)*whitecap*(1.-smoothstep(130.,540.,distanceToEye));
     float crest=smoothstep(.86,.98,.55*rip+.45*b)*smoothstep(.42,.65,currents);
     c+=vec3(.20,.29,.26)*crest*exp(-distanceToEye*.002);
   } else {
@@ -134,10 +144,10 @@ void main(){
       heightAt(p-vec2(0.,8.))-heightAt(p+vec2(0.,8.))));
     float vegetation=texture(map,p/3200.+vec2(.13,.29)).g;
     float detail=texture(map,p/154.).b;
-    vec3 field=mix(vec3(.29,.43,.28),vec3(.61,.61,.34),detail);
-    vec3 grove=mix(vec3(.13,.29,.24),vec3(.58,.41,.22),smoothstep(.46,.76,vegetation+detail*.18));
+    vec3 field=mix(vec3(.29,.47,.32),vec3(.69,.65,.36),detail);
+    vec3 grove=mix(vec3(.10,.31,.26),vec3(.69,.40,.20),smoothstep(.46,.76,vegetation+detail*.18));
     c=mix(field,grove,smoothstep(.38,.60,vegetation+detail*.16));
-    c=mix(vec3(.79,.67,.46),c,smoothstep(54.,63.,h+2.*detail));
+    c=mix(vec3(.93,.78,.53),c,smoothstep(57.,65.,h+3.*detail));
     float rock=max(smoothstep(100.,136.,h),1.-smoothstep(.53,.82,n.y));
     c=mix(c,vec3(.43,.39,.45)+detail*.105,rock*.84);
     c=mix(c,vec3(.44,.44,.31),smoothstep(127.,139.,h)*max(.2,n.y));
@@ -158,5 +168,5 @@ void main(){
   }
   c*=1.-.115*smoothstep(.51,.7,cloudDensity(p+sun.xz*(680.-world.y)/sun.y));
   c=mix(c,haze(ray),1.-exp(-distanceToEye*.00035));
-  color=vec4(c,1.);
+  color=vec4(grade(c),1.);
 }`;

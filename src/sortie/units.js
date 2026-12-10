@@ -3,6 +3,7 @@ import { add, direction, flightBasis, scale, surface, WATER } from './world.js';
 const COLORS=['#35434d','#465866','#647b83','#80938f','#a9a997','#253340','#d27d4b',
   '#a2dfdc','#d9c6a7','#6a5651','#544a4a','#bcaa88','#c3e2d3','#f1dfb4'];
 const TREE=['#343e35','#425b43','#547457','#73866a','#8b7148','#4b433c'];
+const COPPER=['#783e38','#a54834','#d96b38','#e7a645','#ae6330','#4b433c'];
 const OLIVE=['#35443c','#53604b','#6e7859','#9a9e74','#c3bc8a','#232f32','#b7784e',
   '#73aaa8','#ded0a4','#66634f','#44483c','#aba37b','#d4e3ca','#f7d89b'];
 
@@ -46,6 +47,12 @@ function ship(heavy) {
   block(m,0,2.25*s,-2*s,4.8*s,3*s,6.2*s,[1,2,3]);
   block(m,0,5.25*s,-.3*s,3.8*s,2.3*s,3.4*s,[2,3,4]);
   block(m,0,6.45*s,2.94*s,2.8*s,.66*s,.19*s,[7,5,7]);
+  // Wrap the bridge windows around the cabin and break up the broad bow.
+  for(const side of [-1,1]){
+    face(m,7,...[[-2.2,6.36],[2.6,6.36],[2.6,7.02],[-2.2,7.02]].map(([z,y])=>[side*3.83*s,y*s,z*s]));
+    face(m,8,...[[7.6,5.9],[7.6,3.8],[5.7,13.0],[6.22,11.45]].map(([x,z],i)=>[side*x*s,(i%2?-.1:1.7)*s,z*s]));
+    block(m,side*4.4*s,2.3*s,-12*s,.6*s,.95*s,2.8*s,[5,6,6]);
+  }
   block(m,0,7.55*s,-1.4*s,.43*s,5.2*s,.42*s,[0,1,4]);
   block(m,0,11*s,-1.4*s,3.8*s,.3*s,.30*s,[1,2,4]);
   for (const side of [-1,1]) for (const z of [-8,-3,2,7]) {
@@ -54,6 +61,20 @@ function ship(heavy) {
   block(m,0,12.3*s,-1.4*s,1.8*s,.58*s,.7*s,[1,4,8]);
   for (const x of [-2.9,2.9]) block(m,x*s,3*s,-10*s,1.05*s,3.2*s,1.2*s,[0,2,5]);
   block(m,0,2.5*s,-16*s,2.7*s,1.1*s,2.4*s,[6,2,4]);
+  // The stern flight deck and its landing marks read from overhead and when
+  // overtaking the ship low along the channel.
+  for(const x of [-2.8,2.8])block(m,x*s,2.36*s,-16*s,.18*s,.05*s,2.9*s,[8,8,8]);
+  block(m,0,2.36*s,-16*s,2.8*s,.05*s,.18*s,[8,8,8]);
+  for(const side of [-1,1]){
+    for(const z of [4,8,12])block(m,side*(6.4-(z-4)*.17)*s,2.32*s,z*s,.13*s,1.35*s,.13*s,[2,4,8]);
+    block(m,side*4.65*s,3*s,-3.5*s,.07*s,2.1*s,.66*s,[8,8,8]);
+    for(const z of [-5,-3.5,-2])block(m,side*4.72*s,3*s,z*s,.08*s,.15*s,.52*s,[0,4,8]);
+  }
+  if(heavy){
+    for(const x of [-2.35,2.35])for(const z of [-9.5,-7.4]){
+      prism(m,[[x-1,z-1],[x+1,z-1],[x+1,z+1],[x-1,z+1]].map(([x,z])=>[x*s,z*s]),5.6*s,5.82*s,[0,1,5]);
+    }
+  }
   if (heavy) for (const x of [-2.5,2.5]) block(m,x*s,3.3*s,-12*s,1.05*s,2.2*s,3.1*s,[1,2,3]);
   return m;
 }
@@ -75,9 +96,17 @@ function battery() {
   prism(m,[[-4.1,3.4],[4.1,3.4],[4.1,9.4],[3.5,10.45],[-3.5,10.45],[-4.1,9.4]],-6.7,-4,[1,2,3]);
   block(m,0,-4.05,6,4.06,2.4,3.12,[1,2,3]);
   for(const side of [-1,1]){
+    block(m,side*4.12,-4.2,5.9,.09,1.78,1.68,[5,7,5]);
+    block(m,side*3.45,-4.35,-6.5,.75,1.8,3.35,[0,2,3]);
+    for(const z of [-8,-5])block(m,side*3.47,-2.65,z,.78,.18,.22,[1,4,4]);
     face(m,7,[side*.24,-1.7,9],[side*3.85,-1.7,9],[side*3.85,-4,10.45],[side*.24,-4,10.45]);
     block(m,side*3.15,-5.6,10.32,.62,.49,.16,[8,13,11]);
     block(m,side*4.5,-6.75,-1,1.05,.58,10.1,[0,2,3]);
+    block(m,side*3.2,-4.12,6.1,.12,2.65,.12,[4,8,4]);
+    block(m,side*4.1,-5.7,2.45,.15,.16,1.12,[8,8,8]);
+    for(const z of [-6,-4.7,-3.4]){
+      block(m,side*4.26,-4.7,z,.09,1.14,.21,[5,4,5]);
+    }
     for(const z of [-8,-3.6,4.4,8.7]){
       const ring=(x,r)=>Array.from({length:10},(_,i)=>[side*x,-8.75+Math.sin(i*Math.PI/5)*r,z+Math.cos(i*Math.PI/5)*r]);
       const outer=ring(5.48,2.24),inner=ring(4.15,2.24);
@@ -98,6 +127,10 @@ for(const [a,b,r,tone] of [[0,5,1.02,1],[5,10,.75,2],[10,16.7,.46,4],[16.7,18.5,
   rear.forEach((v,i)=>face(fieldBarrel,tone,v,rear[(i+1)%8],tip[(i+1)%8],tip[i]));
   face(fieldBarrel,5,...tip);
 }
+for(const side of [-1,1]){
+  block(fieldMount,side*2.4,1.4,1.8,.3,.7,2,[0,4,8]);
+  block(fieldBarrel,side*.77,-.35,17.55,.05,.7,.36,[5,5,5]);
+}
 function radar() {
   const m=[];
   block(m,0,-11,0,12.2,2.3,11,[10,9,4]);
@@ -106,12 +139,23 @@ function radar() {
   for (const x of [-8,5]) block(m,x,-4.2,8.9,1.3,1,.2,[7,2,12]);
   block(m,3,1,0,1.9,9,1.6,[1,2,4]);
   block(m,-7,1,-4,.20,9,.20,[4,4,6]);
+  for(const x of [-7,-3]){
+    block(m,x,1,2,1.45,1.5,2.4,[1,2,3]);
+    for(const z of [.5,2,3.5])block(m,x,2.52,z,1,.12,.23,[5,5,5]);
+  }
+  for(const x of [-9,8])block(m,x,-8.7,6.5,.34,10.5,.34,[6,8,6]);
   return m;
 }
 
 const dish=[];
-prism(dish,[[-8,-1],[-2,-2.7],[7,-2],[8,0],[5,2],[-5,2]],-1.9,2.2,[1,2,4]);
-for (let i=-6;i<=6;i+=3) block(dish,i,-1.7,2,.20,3.9,.20,[5,0,7]);
+const rim=Array.from({length:12},(_,i)=>[8*Math.cos(i*Math.PI/6),4*Math.sin(i*Math.PI/6),2]);
+rim.forEach((p,i)=>{
+  const end=rim[(i+1)%rim.length];
+  face(dish,i%2?8:12,p,end,[0,0,-2.4]);
+  face(dish,1,p,end,[end[0],end[1],1.5],[p[0],p[1],1.5]);
+});
+block(dish,0,-.24,-1,.28,.48,5,[0,1,3]);
+block(dish,0,-.64,4.4,.76,1.28,.62,[5,6,13]);
 
 function helicopter() {
   const m=[];
@@ -134,8 +178,18 @@ function helicopter() {
   prism(m,[[-1.6,-1.5],[1.6,-1.5],[2,-.2],[1.4,1],[-1.4,1],[-2,-.2]],6,7.2,[0,1,3]);
   for(const side of [-1,1]) hull(m,side*2.9,[[-6.4,1.15,.76,.76],[-4.8,1.18,1.35,1.14],[-.6,1.24,1.36,1.16],[.5,1.2,.94,.92]],[1,2,3,2,0,5,0,1]);
   for (const x of [-1,1]) {
+    face(m,6,[x*1.08,.42,-11],[x*.98,.45,-12.3],[x*.98,1.85,-12.3],[x*1.08,1.84,-11]);
+    face(m,13,[x*1.1,.4,-10.6],[x*1.08,.42,-11],[x*1.08,1.84,-11],[x*1.11,1.84,-10.6]);
     block(m,x*4,-.2,.3,2.7,.31,1.6,[0,1,3]);
     hull(m,x*5.85,[[-2.6,-.8,.78,.78],[-2,-.8,1,1],[2.6,-.8,1,1]],[1,2,3,2,0,5,0,1]);
+    // Clustered rocket apertures and paired outboard anti-armor rounds.
+    for(const [dx,dy] of [[0,0],[-.43,0],[.43,0],[-.22,.4],[.22,.4],[-.22,-.4],[.22,-.4]]){
+      face(m,5,...Array.from({length:6},(_,i)=>[x*5.85+dx+Math.cos(i*Math.PI/3)*.15,-.8+dy+Math.sin(i*Math.PI/3)*.15,2.64]));
+    }
+    for(const dy of [-.45,.45]){
+      hull(m,x*4.2,[[-3.5,-1.2+dy,.18,.18],[-2.9,-1.2+dy,.32,.32],[1.5,-1.2+dy,.32,.32],[2.3,-1.2+dy,.025,.025]],[0,1,2,1,0,5,0,1]);
+      block(m,x*4.2,-1.23+dy,-1.4,.35,.11,.18,[8,8,8]);
+    }
     block(m,x*2.62,-3.65,2.2,.19,2,.21,[0,2,4]);
     const wheel=Array.from({length:10},(_,i)=>[x*2.9,-3.5+Math.cos(i*Math.PI/5)*.96,2.2+Math.sin(i*Math.PI/5)*.96]);
     face(m,5,...wheel);
@@ -170,6 +224,25 @@ for(const s of [-1,1]){
 for(const z of [-6,6])face(lodge,11,[-3.8,3.8,z],[0,6.3,z],[3.8,3.8,z]);
 block(lodge,1.6,5,-3,.55,2.3,.65,[9,10,5]);
 
+// Taper the shoreline beacon in stacked octagonal courses. Its distinctive
+// stripes give the pilot a visual reference when circling a settlement.
+const beacon=[];
+function towerRing(radius,y){
+  return Array.from({length:8},(_,i)=>[radius*Math.cos(i*Math.PI/4),y,radius*Math.sin(i*Math.PI/4)]);
+}
+for(const [base,top,from,to,tone] of [
+  [-4,2,6,6,1],[2,9,4.5,4,8],[9,14,4,3.6,6],[14,21,3.6,3,8],
+  [21,26,3,2.6,6],[26,27,4,4,5],[27,31,2.7,2.7,13],[31,34,3.75,.2,6],
+]){
+  const bottom=towerRing(from,base),upper=towerRing(to,top);
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    face(beacon,tone,bottom[i],bottom[j],upper[j],upper[i]);
+  }
+  if(to>3.8)face(beacon,tone,...upper);
+}
+for(const z of [-2.4,2.4])for(const x of [-1,1])block(beacon,x,27,z,.13,4,.13,[0,5,0]);
+
 function transform(pos,yaw,pitch=0,roll=0,size=1) {
   const {forward:f,right:r,up:u}=flightBasis(yaw,pitch,roll);
   return ([x,y,z])=>[pos[0]+size*(r[0]*x+u[0]*y+f[0]*z),pos[1]+size*(r[1]*x+u[1]*y+f[1]*z),pos[2]+size*(r[2]*x+u[2]*y+f[2]*z)];
@@ -192,7 +265,7 @@ export function drawUnit(view,e,time) {
     }
   }
   view.mesh(models[type],at,type==='chopper'||type==='artillery'?OLIVE:COLORS);
-  if (type==='radar') view.mesh(models.dish,transform(add(pos,[3,11,0]),time*1.5),COLORS);
+  if (type==='radar') view.mesh(models.dish,transform(add(pos,[3,11,0]),time*1.5,.23),COLORS);
   if(type==='artillery'){
     const mount=transform(at([0,-4.3,-3.8]),e.aimYaw,0,0,size);
     const gun=transform(mount([0,2.55,1.4]),e.aimYaw,.40,0,size);
@@ -212,7 +285,9 @@ export function drawUnit(view,e,time) {
     for (let i=0;i<4;i++) {
       const a=rotor+i*Math.PI/2;
       const v=(radius,t)=>[Math.cos(a+t)*radius,5.4,Math.sin(a+t)*radius-.4];
-      view.poly([v(3,0),v(13,.04),v(13,-.30),v(3,-.22)].map(p=>view.project(at(p))),'rgba(123,145,139,.19)');
+      for(const lag of [.14,.30]){
+        view.poly([v(3,-lag),v(13,-lag),v(13,-lag-.18),v(3,-lag-.18)].map(p=>view.project(at(p))),'rgba(130,146,134,.10)');
+      }
       view.poly([v(.5,0),v(12.8,-.034),v(12.8,.067),v(3,.24)].map(p=>view.project(at(p))),'#35434d');
       view.poly([v(11.4,-.033),v(12.8,-.034),v(12.8,.067),v(11.4,.078)].map(p=>view.project(at(p))),'#e5c393');
     }
@@ -231,7 +306,7 @@ export function buildScenery(sites) {
     const a=i*2.39996+z*.001, r=65+(i%6)*31;
     const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r;
     const y=surface(px,pz);
-    if (y>61 && y<135) groves.push({pos:[px,y-.65,pz],yaw:a});
+    if (y>61 && y<135) groves.push({pos:[px,y-.65,pz],yaw:a,copper:i%3===1,size:1+.48*Math.sin(a*.53)**2});
   }
   for(const {x,z} of sites){
     // Follow the first gentle shore down from each outpost.
@@ -239,6 +314,7 @@ export function buildScenery(sites) {
       const px=x+radius*.55,pz=z+radius;
       const ground=surface(px,pz);
       if(ground<WATER+3 || ground>WATER+18)continue;
+      groves.push({pos:[px-19,surface(px-19,pz)+.15,pz],yaw:.4,beacon:true});
       for(let i=0;i<9;i++){
         const hx=px+(i%3)*22+(i%2)*4,hz=pz+Math.floor(i/3)*19;
         const h=surface(hx,hz);
@@ -251,5 +327,11 @@ export function buildScenery(sites) {
 }
 
 export function drawGrove(view,grove) {
-  view.mesh(grove.lodge?lodge:models.trees,transform(grove.pos,grove.yaw),grove.lodge?COLORS:TREE);
+  const at=transform(grove.pos,grove.yaw,0,0,grove.size);
+  if(grove.beacon){
+    view.mesh(beacon,at,COLORS);
+    const lamp=view.project(at([0,29,0]));
+    if(lamp)view.line([lamp[0]-2,lamp[1]],[lamp[0]+2,lamp[1]],'#fff5b6',2);
+  }else if(grove.lodge)view.mesh(lodge,at,COLORS);
+  else view.mesh(models.trees,at,grove.copper?COPPER:TREE);
 }

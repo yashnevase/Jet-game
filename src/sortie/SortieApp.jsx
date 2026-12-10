@@ -4,6 +4,7 @@ import { audio } from '../game/audio.js';
 import { Sortie, STEP, TOP_SPEED } from './simulation.js';
 import { FlightView } from './view.js';
 import {Workshop} from './Workshop.jsx';
+import {MainMenu} from './MainMenu.jsx';
 import {defaults,defaultKeys,keyName,readOptions,saveOptions,samplePad} from './options.js';
 import './sortie.css';
 
@@ -23,7 +24,34 @@ function bestScore() {
   catch { return 0; }
 }
 
-export function SortieApp({ onClassic }) {
+function FlightGuide({bindings,back,start,paused}){
+  const rows=[
+    ['Turn','left','right','Left stick','Stick'],
+    ['Pitch','climb','dive','Left stick','Stick'],
+    ['Boost / brake','boost','brake','RT / LT','BOOST / BRK'],
+    ['Roll','rollLeft','rollRight','LB / RB','↶ / ↷'],
+    ['Cannon','fire',null,'A','GUN'],
+    ['Missile','missile',null,'X','AGM'],
+    ['Bombs','bomb',null,'Y','GBU'],
+    ['Flares','flare',null,'B','FLR'],
+    ['Camera','camera',null,'View','Chase'],
+  ];
+  return <div className="sortie-overlay"><section className="sortie-panel workshop guide">
+    <h2>Flight guide</h2>
+    <p>Fly freely. Score extra for low passes and close finishes. Chain kills within 3.6 seconds to build your multiplier.</p>
+    <table><thead><tr><th>Action</th><th>Keys</th><th>Pad</th><th>Touch</th></tr></thead>
+      <tbody>{rows.map(([label,a,b,pad,touch])=><tr key={a}><td>{label}</td>
+        <td>{keyName(bindings[a])}{b && ' / '+keyName(bindings[b])}</td><td>{pad}</td><td>{touch}</td></tr>)}</tbody>
+    </table>
+    <p>Hull repair starts automatically after 0.75 seconds without a hit. Missiles are unlimited and recharge between taps.</p>
+    <div className="sortie-buttons">
+      {!paused && <button className="sortie-primary" onClick={start}>Fly with hints</button>}
+      <button onClick={back}>Back</button>
+    </div>
+  </section></div>;
+}
+
+export function SortieApp() {
   const world = useRef(null);
   const hud = useRef(null);
   const runtime = useRef(null);
@@ -31,6 +59,7 @@ export function SortieApp({ onClassic }) {
   const keys = useRef(new Set());
   const axes=useRef({x:0,y:0});
   const pointers = useRef(new Map());
+  const taps=useRef(new Set());
   const [screen,setScreen] = useState('menu');
   const [error,setError] = useState('');
   const [result,setResult] = useState(null);
@@ -59,7 +88,7 @@ export function SortieApp({ onClassic }) {
     let last = performance.now();
     let frameId;
 
-    const clearInput = () => { keys.current.clear(); pointers.current.clear(); axes.current={x:0,y:0}; };
+    const clearInput = () => { keys.current.clear(); taps.current.clear(); pointers.current.clear(); axes.current={x:0,y:0}; };
     const setMode = mode => {
       phase.current = mode;
       setScreen(mode);
@@ -71,7 +100,11 @@ export function SortieApp({ onClassic }) {
     };
     const reset = () => { sim.loadout={...prefs.current.options};sim.reset(); view.reset(); };
     runtime.current = {
-      start() { audio.resume(); reset(); setMode('play'); },
+      start(hints=false) {
+        audio.resume(); reset();
+        sim.lesson=hints || !readOptions('guide',{seen:false}).seen ? 1 : 0;
+        setMode('play');
+      },
       pause() { if (phase.current === 'play') setMode('paused'); },
       resume() { audio.resume(); setMode('play'); },
       menu() { reset(); setMode('menu'); },
@@ -92,13 +125,14 @@ export function SortieApp({ onClassic }) {
       const pressed=i=>buttons[i]&&!lastButtons[i];
       const mode=phase.current;
       if(pressed(9) && mode==='play')runtime.current.pause();
+      else if(pressed(1) && ['settings','hangar','guide'].includes(mode))runtime.current.back();
       else if(pressed(9) && mode==='paused')runtime.current.resume();
       else if(mode==='play' && pressed(8))runtime.current.camera();
       else if(mode!=='play'){
         const items=[...document.querySelectorAll('.sortie-panel button:not(:disabled),.sortie-panel select,.sortie-panel input')];
         const at=items.indexOf(document.activeElement);
         const step=pressed(13)||pressed(15)?1:pressed(12)||pressed(14)?-1:0;
-        if(step && items.length)items[(at+step+items.length)%items.length].focus();
+        if(step && items.length)items[at<0?(step>0?0:items.length-1):(at+step+items.length)%items.length].focus();
         if(pressed(0)){
           const item=items[at]||items[0];
           if(item?.tagName==='SELECT'){item.selectedIndex=(item.selectedIndex+1)%item.options.length;item.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -107,24 +141,39 @@ export function SortieApp({ onClassic }) {
       }
       lastButtons=buttons;
       view.pixels=prefs.current.options.pixels;
+      view.motion=prefs.current.options.motion;
       if (phase.current === 'play') {
-        const manual=new Set([...keys.current].map(resolve).concat([...pointers.current.values()]));
+        const {sensitivity,invert}=prefs.current.options;
+        const manual=new Set([...keys.current].map(resolve).concat([...pointers.current.values()], [...taps.current]));
         const held=new Set([...manual,...pad.actions]);
         const input = {
-          flare:held.has('flare'),turn: axes.current.x+pad.x + +held.has('right') - +held.has('left'),
-          pitch: axes.current.y+pad.y + +held.has('climb') - +held.has('dive'),
+          flare:held.has('flare'),turn:(axes.current.x+pad.x)*sensitivity + +held.has('right') - +held.has('left'),
+          pitch:((axes.current.y+pad.y)*sensitivity + +held.has('climb') - +held.has('dive'))*(invert?-1:1),
           roll: +held.has('rollRight') - +held.has('rollLeft'),
           boost:manual.has('boost')?1:pad.boost||0, brake:manual.has('brake')?1:pad.brake||0, fire: held.has('fire'), missile: held.has('missile'), bomb:held.has('bomb'),
         };
         acc += dt;
+        if(acc>=STEP)taps.current.clear();
         while (acc >= STEP && !sim.over) { sim.update(STEP,input); acc-=STEP; }
         const p=sim.p;
+        if(sim.lesson){
+          const key=a=>keyName(prefs.current.bindings[a]);
+          const touch=window.matchMedia('(pointer:coarse)').matches;
+          const guide=pad.buttons?['A · Fire','Left stick · Turn','RT · Boost']:
+            touch?['GUN · Fire','Drag the stick to turn','Hold BOOST']:
+            [key('fire')+' · Fire',key('left')+' / '+key('right')+' · Turn',key('boost')+' · Boost'];
+          sim.hint=guide[sim.lesson-1];
+          if([input.fire,Math.abs(input.turn)>.24,p.boost>.45][sim.lesson-1])sim.lesson++;
+          if(sim.lesson>3 || sim.time>18){
+            sim.hint='';sim.lesson=0;saveOptions('guide',{seen:true});
+          }
+        }
         audio.engine(!sim.over,p.speed/TOP_SPEED,.36+.64*p.boost,p.boost,Math.max(0,-Math.sin(p.pitch)));
         if (sim.over) {
           const record = Math.max(bestScore(),sim.score);
           try { localStorage.setItem(BEST_KEY,String(record)); } catch { /* storage is optional */ }
           setBest(record);
-          setResult({ score:sim.score, kills:sim.kills, seconds:Math.floor(sim.time), reason:sim.over });
+          setResult({ score:sim.score, kills:sim.kills, chain:sim.bestChain, seconds:Math.floor(sim.time), reason:sim.over });
           setMode('over');
         }
         dirty = true;
@@ -139,6 +188,7 @@ export function SortieApp({ onClassic }) {
     const down = event => {
       if (event.code==='Escape' || resolve(event.code)==='pause') {
         if (event.repeat) return;
+        if(['hangar','settings','guide'].includes(phase.current))return runtime.current.back();
         if (phase.current==='play') runtime.current.pause();
         else if (phase.current==='paused') runtime.current.resume();
         return;
@@ -147,7 +197,7 @@ export function SortieApp({ onClassic }) {
       if (resolve(event.code)==='camera' && !event.repeat && phase.current==='play') runtime.current.camera();
       if (phase.current!=='play' || !resolve(event.code)) return;
       event.preventDefault();
-      if (!event.repeat) keys.current.add(event.code);
+      if (!event.repeat) {keys.current.add(event.code);taps.current.add(resolve(event.code));}
     };
     const up = event => keys.current.delete(event.code);
     const blur = () => { clearInput(); runtime.current.pause(); };
@@ -185,6 +235,7 @@ export function SortieApp({ onClassic }) {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId,action);
+    taps.current.add(action);
   }
   function touchEnd(event) {
     pointers.current.delete(event.pointerId);
@@ -208,27 +259,17 @@ export function SortieApp({ onClassic }) {
               onPointerUp={touchEnd} onPointerCancel={touchEnd} onLostPointerCapture={touchEnd}>{label}</button>)}</div>
         </div>
       </>}
-      {screen==='menu' && <section className="sortie-panel sortie-menu" aria-label="Flight menu">
-        <p className="sortie-kicker">Island sortie</p>
-        <h1>LOWLINE</h1>
-        <p>Hit the island radar. Stay low, chain kills, and survive the response.</p>
-        {best>0 && <p className="sortie-record">Best {best.toLocaleString()}</p>}
-        {error && <p role="alert">{error}</p>}
-        <div className="sortie-buttons">
-          {!error && <button className="sortie-primary" onClick={() => runtime.current?.start()}>Scramble Flight</button>}
-          {/* <button onClick={onClassic}>Classic Flight</button> */}
-          <button onClick={()=>runtime.current?.open('hangar')}>Modifications</button>
-          <button onClick={()=>runtime.current?.open('settings')}>Settings</button>
-          <button aria-pressed={!muted} onClick={() => setMuted(audio.toggleMute())}>Sound {muted?'off':'on'}</button>
-        </div>
-        {!error && <Controls bindings={bindings}/>}
-      </section>}
+      {/* Classic Flight is preserved in App.jsx. */}
+      {screen==='menu' && <MainMenu options={options} bindings={bindings} best={best} error={error} muted={muted}
+        start={()=>runtime.current?.start()} open={mode=>runtime.current?.open(mode)} toggleSound={()=>setMuted(audio.toggleMute())}/>}
+      {screen==='guide' && <FlightGuide bindings={bindings} back={()=>runtime.current.back()} paused={origin.current==='paused'} start={()=>runtime.current.start(true)}/>}
       {(screen==='settings'||screen==='hangar') && <Workshop settings={screen==='settings'} options={options} change={change} bindings={bindings} rebind={rebind} back={()=>runtime.current.back()}/>}
       {screen==='paused' && <div className="sortie-overlay"><section className="sortie-panel" aria-label="Pause menu">
         <h2>Flight paused</h2>
         <Controls bindings={bindings}/>
         <div className="sortie-buttons">
           <button className="sortie-primary" autoFocus onClick={() => runtime.current?.resume()}>Resume</button>
+          <button onClick={()=>runtime.current.open('guide')}>Flight guide</button>
           <button onClick={()=>runtime.current.open('settings')}>Settings</button>
           <button onClick={() => runtime.current?.start()}>Restart</button>
           <button onClick={() => runtime.current?.menu()}>Main menu</button>
@@ -239,7 +280,7 @@ export function SortieApp({ onClassic }) {
         <p className="sortie-kicker">{result.reason}</p>
         <h2>Sortie complete</h2>
         <p className="sortie-score">{result.score.toLocaleString()} points</p>
-        <p>{result.kills} downed · {Math.floor(result.seconds/60)}m {result.seconds%60}s airborne · Best {best.toLocaleString()}</p>
+        <p>{result.kills} downed · {result.chain} best chain · {Math.floor(result.seconds/60)}m {result.seconds%60}s airborne · Best {best.toLocaleString()}</p>
         <div className="sortie-buttons">
           <button className="sortie-primary" autoFocus onClick={() => runtime.current?.start()}>Fly again</button>
           <button onClick={() => runtime.current?.menu()}>Main menu</button>

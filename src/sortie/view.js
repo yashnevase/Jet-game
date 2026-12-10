@@ -7,7 +7,7 @@ import { buildScenery, drawGrove, drawUnit } from './units.js';
 import { drawCockpit } from './cockpit.js';
 import { drawCombatEffects, drawMuzzle } from './combatEffects.js';
 import { add, angle, clamp, clearLine, cross, direction, dot, flightBasis, length, mix, scale, sub, surface, unit, WATER } from './world.js';
-import { bombImpact, LOCK_DELAY, REPAIR_DELAY, TYPES, WARNING_TIME } from './simulation.js';
+import { bombImpact, CHAIN_WINDOW, LOCK_DELAY, REPAIR_DELAY, TYPES, WARNING_TIME } from './simulation.js';
 
 const UP = [0,1,0];
 
@@ -117,11 +117,12 @@ export class FlightView {
     this.eye[1]=Math.max(this.eye[1],surface(this.eye[0],this.eye[2])+2);
     const horizontal=unit(cross(this.forward,viewUp));
     const basisUp=cross(horizontal,this.forward);
-    const jolt=shake*mix(.023,.007,blend);
+    const buffeting=this.motion===false?0:p.boost*.0013*(.6+Math.abs(p.bank));
+    const jolt=shake*mix(.023,.007,blend)+buffeting;
     this.forward=unit(add(this.forward,add(scale(horizontal,Math.sin(time*108)*jolt),scale(basisUp,Math.cos(time*97)*jolt))));
     this.right=unit(cross(this.forward,basisUp));
     this.up=cross(this.right,this.forward);
-    this.fov=.57+p.boost*.14+Math.max(0,this.height/this.width-1)*.18;
+    this.fov=.59+p.boost*.11+Math.max(0,this.height/this.width-1)*.18;
     this.focal=this.height/(2*this.fov);
   }
 
@@ -311,7 +312,7 @@ export class FlightView {
       yaw:before.yaw+angle(p.yaw-before.yaw)*alpha,
       pitch:before.pitch+angle(p.pitch-before.pitch)*alpha,bank:mix(before.bank,p.bank,alpha),
       roll:before.roll+angle(p.roll-before.roll)*alpha};
-    this.camera(pose,dt,g.shake,g.time);
+    this.camera(pose,dt,this.motion?g.shake:0,g.time);
     const c=this.ctx,w=this.width,h=this.height;
     c.clearRect(0,0,w,h);
     if (this.terrain) this.terrain.draw(this,g.time);
@@ -335,8 +336,20 @@ export class FlightView {
     for(const e of visible)if(e.type==='jet'||e.type==='chopper')this.aircraftShadow(e,e.type==='chopper');
     if(p.hp)this.aircraftShadow(pose);
     this.drawCombatants(visible,g);
-    if(active){
+    if(active && this.motion){
       this.airTravel+=pose.speed*dt;
+      // Passing air is anchored ahead of the jet and advances by metres
+      // travelled. It gives cruise a depth cue as well as boost.
+      const basis=flightBasis(pose.yaw,pose.pitch,pose.roll);
+      for(let i=0;i<26;i++){
+        const t=(this.airTravel+i*23.731)%185;
+        const a=i*2.39996, radius=13+(i%7)*5;
+        const offset=add(scale(basis.right,Math.cos(a)*radius),scale(basis.up,Math.sin(a)*radius));
+        const head=add(add(pose.pos,offset),scale(basis.forward,185-t));
+        const tail=add(head,scale(basis.forward,3+pose.boost*10));
+        const opacity=Math.sin(t/185*Math.PI)*(.09+pose.boost*.19);
+        this.line(this.project(head),this.project(tail),'rgba(206,233,237,'+opacity+')',.8);
+      }
       const focus=this.project(add(pose.pos,scale(direction(pose.yaw,pose.pitch),1200)));
       if(focus && pose.boost>.08){
         for(let i=0;i<24;i++){
@@ -360,6 +373,26 @@ export class FlightView {
       this.ctx.globalAlpha=1-clamp((this.cameraMix-.32)/.42,0,1);
       const tips=p.hp?this.jet(pose,true,g.time):null;
       this.ctx.restore();
+      if(pose.boost>.25 && this.motion && this.terrain){
+        // Refract narrow strips of the rendered terrain behind the exhaust.
+        // Copying the world layer keeps instruments and targets legible.
+        const basis=flightBasis(pose.yaw,pose.pitch,pose.roll);
+        const plume=this.project(add(pose.pos,scale(basis.forward,-24)));
+        if(plume){
+          const heat=clamp(this.focal*5/plume[2],4,26);
+          const ctx=this.ctx;ctx.save();ctx.globalAlpha=pose.boost*.22;
+          for(let i=0;i<6;i++){
+            const x=plume[0]-heat+i*heat/3,y=plume[1]+i*2;
+            const dx=Math.sin(g.time*28+i*1.7)*2.3;
+            const sx=clamp(x/w*this.world.width,0,this.world.width-1);
+            const sy=clamp(y/h*this.world.height,0,this.world.height-1);
+            const sw=Math.min(heat/3/w*this.world.width,this.world.width-sx);
+            const sh=Math.min(heat/h*this.world.height,this.world.height-sy);
+            if(sw>0 && sh>0)ctx.drawImage(this.world,sx,sy,sw,sh,x+dx,y,heat/3,heat);
+          }
+          ctx.restore();
+        }
+      }
       if (tips && active && g.time-this.lastTrail>=.032) {
         this.trail.push({tips,t:g.time});
         this.lastTrail=g.time;
@@ -403,7 +436,7 @@ export class FlightView {
     const c = this.ctx, w=this.width, h=this.height;
     const p = g.p, alt = Math.round(p.pos[1]-surface(p.pos[0],p.pos[2]));
     const small = w<560;
-    const pad = small ? 13 : 26;
+    const pad = small ? 13 : 22;
     const text = (value,x,y,color='#edf8ee',align='left',size=12) => {
       c.font = '600 '+size+'px "Chakra Petch", monospace';
       c.textAlign=align;
@@ -411,18 +444,35 @@ export class FlightView {
       c.fillStyle=color; c.fillText(value,x,y);
       c.shadowBlur=0;
     };
-    c.fillStyle='#101d2ad9'; c.fillRect(pad,22,small?95:145,5);
-    c.fillStyle=p.hp<35?'#ff785d':'#b5edd6'; c.fillRect(pad,22,(small?95:145)*p.hp/100,5);
-    text((g.repairing?'REPAIR ':'HULL ')+Math.ceil(p.hp)+'%',pad,44);
+    const bar=small?95:145;
+    c.fillStyle='#0e2131b8';
+    c.fillRect(pad-8,10,bar+16,76);
+    c.fillRect(w-pad-(small?109:170),50,small?117:178,37);
+    text((g.repairing?'REPAIR + ':'HULL ')+Math.ceil(p.hp)+'%',pad,26,g.repairing?'#97ffcb':'#edf8ee');
+    for(let i=0;i<10;i++){
+      c.fillStyle=i<p.hp/10?(p.hp<35?'#ff785d':'#9de6cd'):'#425663';
+      c.fillRect(pad+i*bar/10,32,bar/10-2,5);
+    }
     if(p.hp<100 && !g.repairing){
-      const hint='REPAIR IN '+Math.max(0,REPAIR_DELAY-(g.time-g.lastDamage)).toFixed(1)+' S';
-      text(hint,pad,100,'#cdf5e4','left',10);
+      const progress=clamp((g.time-g.lastDamage)/REPAIR_DELAY,0,1);
+      c.fillStyle='#ffbe92';c.fillRect(pad,40,bar*progress,2);
     }
     text(g.score.toLocaleString(),w/2,32,'#fff5d7','center',23);
-    text('THREAT '+g.tier,w-pad,61,'#ffe2a8','right');
-    text(Math.round(p.speed)+' M/S',pad,65);
-    text('ALT '+alt+' M',pad,83,alt<28?'#ffad81':'#edf8ee');
-    text((g.loadout.missiles?'AGM '+g.missiles+'  ':'')+(g.loadout.bombs?'GBU '+g.bombs+'  ':'')+(g.nextFlare<=g.time?'FLR READY':'FLR '+Math.ceil(g.nextFlare-g.time)),w-pad,79,'#ffe2a8','right');
+    if (g.chain>0) {
+      const left=clamp((g.chainUntil-g.time)/CHAIN_WINDOW,0,1);
+      const color=left<.25?'#ffb480':'#b5edd6';
+      const label=g.chain+' CHAIN'+(g.mult>1?'  ×'+g.mult:'');
+      text(label,w/2,46,color,'center',11);
+      c.fillStyle='#142232';
+      c.fillRect(w/2-38,49,76,3);
+      c.fillStyle=color;
+      c.fillRect(w/2-38,49,Math.ceil(76*left),3);
+    }
+    text('THREAT '+g.tier,w-pad,64,'#ffe2a8','right');
+    text(Math.round(p.speed*3.6)+' KM/H',pad,57);
+    text('ALT '+alt+' M',pad,76,alt<28?'#ffad81':'#edf8ee');
+    const missiles=g.nextMissile>g.time?(g.nextMissile-g.time).toFixed(1):'∞';
+    text((g.loadout.missiles?'AGM '+missiles+'  ':'')+(g.loadout.bombs?'GBU '+g.bombs+'  ':'')+'FLR '+(g.nextFlare<=g.time?'✓':Math.ceil(g.nextFlare-g.time)),w-pad,80,'#ffe2a8','right',small?10:12);
     const aim = this.project(add(pose.pos,scale(direction(pose.yaw,pose.pitch),400)));
     if (this.cameraMix>.45 && w>=470) {
       c.save();c.globalAlpha=clamp((this.cameraMix-.45)/.55,0,1);
@@ -464,27 +514,38 @@ export class FlightView {
       const locked = e===g.lock;
       const color=e.warningAt!==null?'#ff7558':locked?'#edffc1':'#ffbe92';
       c.strokeStyle=color; c.lineWidth=locked?1.5:1;
-      c.strokeRect(x-r,y-r,r*2,r*2);
+      for(const sx of [-1,1])for(const sy of [-1,1]){
+        c.beginPath();
+        c.moveTo(x+sx*r*.46,y+sy*r);
+        c.lineTo(x+sx*r,y+sy*r);
+        c.lineTo(x+sx*r,y+sy*r*.46);
+        c.stroke();
+      }
       if (e.warningAt!==null) {
         const remaining = clamp((e.warningAt-g.time)/WARNING_TIME[e.type],0,1);
         this.line([x-r,y+r+4],[x+r-2*r*remaining,y+r+4],color,2);
       }
-      if (locked || !small) {
-        text(locked && g.lockTime>=LOCK_DELAY?'LOCKED':TYPES[e.type].name,clamp(x,63,w-63),y-r-5,color,'center',10);
+      if (locked || (!small && (z<440 || e.warningAt!==null))) {
+        text(locked?(g.lockTime>=LOCK_DELAY?'LOCKED':'ACQUIRING'):TYPES[e.type].name,clamp(x,63,w-63),y-r-5,color,'center',10);
       }
       if (e.hp<TYPES[e.type].hp) {
         this.line([x-r,y+r+8],[x+r,y+r+8],'#15232d',2);
         this.line([x-r,y+r+8],[x-r+2*r*e.hp/TYPES[e.type].hp,y+r+8],color,2);
       }
     }
-    if (g.lock && g.lockTime<LOCK_DELAY) text('ACQUIRING',w/2,h*.47,'#e9ffc2','center',11);
     const warning = g.groundWarning ? 'PULL UP' : g.incoming ? 'INCOMING FIRE' : '';
-    if (warning) text(warning,w/2,h*.67,'#ffc09c','center',16);
-    if (g.time<g.messageUntil) text(g.message,w/2,small?103:59,'#fff5d7','center',small?11:14);
+    if (warning) text(warning,w/2,Math.max(117,h*.31),'#ffc09c','center',16);
+    if(g.hint && !warning) {
+      const y=h*.81;
+      c.fillStyle='#10232de6';c.fillRect(w/2-78,y-15,156,23);
+      text(g.hint,w/2,y,'#ffe4ab','center',12);
+    }
+    const messageY=small?103:g.chain?70:59;
+    if (g.time<g.messageUntil) text(g.message,w/2,messageY,'#fff5d7','center',small?11:14);
     else {
       const site=g.sites.get(g.lock?.site) ?? [...g.sites.values()].find(site=>site.name===g.sector);
       text((site?.name ?? g.sector)+(site?.remaining?' · '+site.remaining+' defenses':''),
-        w/2,small?103:59,'#e4f6ed','center',small?10:12);
+        w/2,messageY,'#e4f6ed','center',small?10:12);
     }
     const coarse=window.matchMedia('(pointer: coarse)').matches;
     this.drawRadar(g,w-48,h-(coarse?144:57));
@@ -511,7 +572,8 @@ export class FlightView {
     const f=direction(g.p.yaw,0),side=cross(f,UP);
     for (const e of g.enemies) {
       const d=sub(e.pos,g.p.pos);
-      const dx=dot(d,side)/29,dy=-dot(d,f)/29;
+      const scale=29*(g.stats.radar??1);
+      const dx=dot(d,side)/scale,dy=-dot(d,f)/scale;
       if (Math.hypot(dx,dy)>r-2) continue;
       c.fillStyle=e.warningAt!==null?'#ff604f':e.type==='jet'||e.type==='chopper'?'#ffdd9b':'#f7a98c';
       const size=e.type==='artillery'||e.type==='destroyer'?4:3;

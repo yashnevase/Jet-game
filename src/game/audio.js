@@ -198,6 +198,13 @@ class SoundEngine {
     }
   }
 
+  chainCue(chain) {
+    if(!this.live || !this.rate('chainCue',100))return;
+    const note=[392,494,587,784,988,1175][Math.min(chain-1,5)];
+    this.tone({type:'sine',f0:note,f1:note,dur:.19,gain:.11,delay:.055});
+    if(chain>1)this.tone({type:'triangle',f0:note*1.5,dur:.18,gain:.06,delay:.12});
+  }
+
   flareRelease() {
     if (!this.live) return;
     for(const delay of [0,.07]){
@@ -363,15 +370,15 @@ class SoundEngine {
     this.engineBus.gain.setTargetAtTime(active ? 1 : 0, t, active ? 0.25 : 0.06);
     if (!active) return;
     speed01 = clamp(speed01, 0, 1.2);
-    e.turb.frequency.setTargetAtTime(78 + 95 * thr + 70 * speed01 + 40 * ab, t, tc);
+    e.turb.frequency.setTargetAtTime(105 + 105 * thr + 118 * speed01 + 62 * ab, t, tc);
     e.tf.frequency.setTargetAtTime(380 + 1500 * speed01 + 1100 * thr + 900 * ab, t, tc);
     e.tg.gain.setTargetAtTime(0.045 + 0.07 * thr + 0.02 * speed01, t, tc);
     e.sub.frequency.setTargetAtTime(38 + 34 * thr + 14 * ab, t, tc);
     e.sg.gain.setTargetAtTime(0.1 + 0.12 * thr, t, tc);
-    e.wf.frequency.setTargetAtTime(320 + 2300 * speed01 + 700 * dive, t, tc);
-    e.wg.gain.setTargetAtTime(0.012 + 0.2 * speed01 * speed01 + 0.05 * dive, t, tc);
-    e.rf.frequency.setTargetAtTime(260 + 900 * ab, t, tc);
-    e.rg.gain.setTargetAtTime(0.28 * ab, t, 0.12);
+    e.wf.frequency.setTargetAtTime(450 + 3100 * speed01 + 700 * dive, t, tc);
+    e.wg.gain.setTargetAtTime(0.022 + 0.26 * speed01 * speed01 + 0.05 * dive, t, tc);
+    e.rf.frequency.setTargetAtTime(320 + 1550 * ab, t, tc);
+    e.rg.gain.setTargetAtTime(0.39 * ab, t, 0.08);
   }
 
   // Per-frame driver: engine loop + lock tone + stall / incoming warnings. `g` is the Game.

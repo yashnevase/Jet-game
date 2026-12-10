@@ -1,10 +1,14 @@
 export const aircraft = {
-  sukhoi:{name:'Su-34 Fullback',role:'Armored strike',speed:.96,turn:.91,armor:.78,engines:[-2.38,2.38],paint:['#86b9b4','#519791','#356d72']},
-  rafale:{name:'Rafale M',role:'Agile multirole',speed:1.04,turn:1.13,armor:1,engines:[-1.12,1.12],paint:['#bac5d0','#94a0b2','#6a798a']},
-  tejas:{name:'HAL Tejas',role:'Light interceptor',speed:1.01,turn:1.22,armor:1.12,engines:[0],paint:['#d0d4cf','#aab4bd','#748694']},
-  lightning:{name:'F-35A Lightning II',role:'Fast interceptor',speed:1.12,turn:.98,armor:.94,engines:[0],paint:['#8a92a1','#636e82','#495469']},
+  sukhoi:{name:'Su-34 Fullback',role:'Armored strike',speed:.96,turn:.91,armor:.78,engines:[-2.38,2.38],paint:['#86b9b4','#519791','#356d72'],
+    trait:'Heavy hull and 25% faster repairs. Heavy engines spool slowly. Slowest in a turn.',repair:1.25,spool:3.8},
+  rafale:{name:'Rafale M',role:'Agile multirole',speed:1.04,turn:1.13,armor:1,engines:[-1.12,1.12],paint:['#bac5d0','#94a0b2','#6a798a'],
+    trait:'Quickest reversals. Holds its turn through boost. Flares recharge in 2 seconds. Standard hull.',response:23,boostPenalty:.09,flareCooldown:2},
+  tejas:{name:'HAL Tejas',role:'Light interceptor',speed:1.01,turn:1.22,armor:1.12,engines:[0],paint:['#d0d4cf','#aab4bd','#748694'],
+    trait:'Tightest turns and quickest acceleration. Instant engine response. Lightest hull.',acceleration:1.45,spool:8},
+  lightning:{name:'F-35A Lightning II',role:'Fast interceptor',speed:1.12,turn:.98,armor:.94,engines:[0],paint:['#8a92a1','#636e82','#495469'],
+    trait:'Fastest jet. Wider radar and 40% faster target acquisition. Takes room to turn.',radar:1.55,lockRate:1.4},
 };
-export const defaults={plane:'sukhoi', gun:'rapid', bombs:true, missiles:true,pixels:true};
+export const defaults={plane:'sukhoi', gun:'rapid', bombs:true, missiles:true,pixels:true,sensitivity:1,invert:false,motion:true};
 export function readOptions(key,fallback) {
   try { return {...fallback,...JSON.parse(localStorage.getItem('lowline.'+key))}; } catch {return {...fallback};}
 }

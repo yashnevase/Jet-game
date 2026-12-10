@@ -16,7 +16,7 @@ fly(sortie,.7);
 assert.equal(sortie.lock?.type,'radar');
 assert.ok(sortie.lockTime>.36);
 fly(sortie,2,{missile:true});
-assert.equal(sortie.missiles,11);
+assert.equal(sortie.launches,1);
 assert.equal(sortie.kills,1);
 assert.equal(sortie.score,TYPES.radar.value);
 assert.ok(!sortie.enemies.some(e => e.type==='radar' && e.pos[0]===2020));
@@ -65,12 +65,22 @@ for (const e of pressure.enemies) e.actionAt=Infinity;
 const initialCount=pressure.enemies.length;
 pressure.time = 30;
 pressure.score = 1000;
-pressure.missiles = 2;
+pressure.bombs = 0;
 pressure.update(STEP,{});
 assert.equal(pressure.tier,3);
-assert.equal(pressure.missiles,12);
+assert.equal(pressure.bombs,6);
 assert.equal(pressure.enemies.length,initialCount+1);
 console.log('PASS time and score escalate threats and award rearm');
+
+const unlimited=new Sortie(sound,12);
+for(let i=0;i<25;i++){
+  unlimited.weapons({missile:true});
+  unlimited.weapons({missile:false});
+  unlimited.time+=1;
+}
+assert.equal(unlimited.launches,25);
+assert.equal(unlimited.shots.length,25);
+console.log('PASS missiles remain available after 25 launches');
 
 const chain = new Sortie(sound);
 const [x,,z] = chain.p.pos;
@@ -94,7 +104,7 @@ console.log('PASS combo and low/close bonuses, damage cooldown, retry and seamle
 const handling = new Sortie(sound);
 handling.p.pos[1]=350;
 fly(handling,.20,{pitch:1,turn:1,boost:true});
-assert.ok(handling.p.pitch>.20 && handling.p.yaw>.36 && handling.p.boost>.6);
+assert.ok(handling.p.pitch>.20 && handling.p.yaw>.36 && handling.p.boost>.5);
 const fromYaw=handling.p.yaw;
 fly(handling,.20,{pitch:-1,turn:-1});
 assert.ok(handling.p.pitch<.15 && handling.p.yaw<fromYaw-.10);
@@ -129,7 +139,7 @@ assert.ok(length(sub(chase.eye,loops.p.pos))>cruiseBoom+17);
 const boosted=new Sortie(sound);
 boosted.p.pos[1]=420;
 fly(boosted,2,{boost:true});
-assert.ok(boosted.p.speed>330 && boosted.p.speed<=TOP_SPEED);
+assert.ok(boosted.p.speed>450 && boosted.p.speed<=TOP_SPEED);
 fly(boosted,1,{brake:true});
 assert.ok(boosted.p.speed<120);
 console.log('PASS full vertical loop, chase framing, cockpit basis, boost pullback and airbrake');

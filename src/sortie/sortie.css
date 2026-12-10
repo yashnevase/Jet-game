@@ -22,7 +22,6 @@
   box-shadow: 0 12px 38px #0c12266b;
 }
 
-.sortie-menu { position: absolute; bottom: clamp(14px, 8vh, 74px); left: clamp(14px, 6vw, 86px); max-width: calc(100% - 28px); }
 .sortie-panel p { margin: 12px 0; }
 .sortie-panel h1 { color: #fff0db; text-shadow: none; font-size: clamp(47px, 10vw, 82px); letter-spacing: -.045em; }
 .sortie-panel h2 { margin: 0; font-size: clamp(29px, 6vw, 44px); line-height: 1; }
@@ -80,10 +79,161 @@
 .sortie-world {image-rendering:pixelated;}
 .sortie-touch > div:last-child {display:grid;grid-template-columns:repeat(4,minmax(37px,1fr));max-width:220px;}
 .sortie-touch {bottom:max(6px,env(safe-area-inset-bottom));left:max(7px,env(safe-area-inset-left));right:max(7px,env(safe-area-inset-right));}
-@media(pointer:coarse) and (orientation:landscape){.sortie-menu,.sortie-panel{max-height:92dvh;overflow:auto}.sortie-menu{bottom:8px}.sortie-controls{display:none}}
 @media(pointer:coarse) and (max-width:430px){.sortie-touch > div:last-child{grid-template-columns:repeat(4, minmax(36px,1fr));}}
 .sortie-touch .touch-stick {width:92px;height:92px;align-self:end;display:grid;place-items:center;border:1px solid #abc9c999;border-radius:50%;background:radial-gradient(circle,#12303b8a,#14222eba);pointer-events:auto;touch-action:none;}
 .sortie-touch .touch-stick i {width:32px;height:32px;border:1px solid #cee7d6;border-radius:50%;background:#799e93bc;transform:translate(var(--dx,0px),var(--dy,0px));}
 .sortie-touch button:disabled {opacity:.38;}
 .sortie-panel button:focus-visible,.sortie-panel select:focus-visible,.sortie-panel input:focus-visible {outline:2px solid #ffca8b;outline-offset:1px;}
 @media(pointer:coarse){.workshop{overscroll-behavior:contain}.sortie-controls{display:none}}
+
+/* The menu places the selected model in front of the live terrain. */
+.sortie:has(.launch-screen) .sortie-world:not([style*="hidden"]) + .sortie-hud {visibility:hidden}
+.sortie .launch-screen {
+  position:absolute;
+  inset:0;
+  display:grid;
+  grid-template-columns:42% 58%;
+  align-items:center;
+  width:100%;
+  max-height:100%;
+  padding:clamp(20px,6vh,76px) max(5vw,env(safe-area-inset-right)) clamp(24px,8vh,92px) max(7vw,env(safe-area-inset-left));
+  border:none;
+  background:linear-gradient(90deg,#081722ef,#102338b5 28%,#0c1b3005 78%),linear-gradient(0deg,#071827c9,transparent 38%);
+  box-shadow:none;
+  overflow:auto;
+  touch-action:pan-y;
+}
+.launch-screen .sortie-kicker {display:flex;align-items:center;gap:12px;letter-spacing:.36em;font-size:clamp(11px,1.2vw,17px)}
+.launch-screen .sortie-kicker::before {
+  content:"";
+  width:42px;
+  height:12px;
+  transform:skew(-27deg);
+  background:repeating-linear-gradient(90deg,#ffc88d 0 9px,transparent 9px 14px);
+}
+.launch-screen h1 {font-size:clamp(44px,8vw,145px);line-height:1;letter-spacing:-.035em;text-shadow:0 4px #142330,0 8px #15293c75}
+.launch-objective {max-width:32ch;line-height:1.5;color:#f1eee3;font-weight:600;text-shadow:0 1px 3px #071524}
+.launch-actions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:7px;
+  max-width:360px;
+  margin-top:clamp(14px,4vh,46px);
+}
+.launch-actions button {min-height:46px;border-radius:0;border-color:#b3e6e84a;background:#122534db}
+.launch-actions .sortie-primary {
+  grid-column:1/-1;
+  min-height:56px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding-inline:18px;
+  text-transform:uppercase;
+  letter-spacing:.09em;
+  font-size:18px;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+}
+.launch-actions .sortie-primary::after {content:'»';font-size:26px;line-height:1}
+.launch-actions .sortie-primary:focus-visible {box-shadow:inset 0 0 0 4px #182d3e,inset 0 0 0 6px #ffedce}
+.launch-plane {margin:0;min-width:0;position:relative;text-align:center}
+.hero-preview {display:block;width:100%;height:auto;image-rendering:pixelated;filter:drop-shadow(0 2px 0 #1a2734) drop-shadow(0 8px 14px #14223766)}
+.launch-plane figcaption {
+  display:inline-block;
+  padding:6px 16px;
+  background:#0c202acc;
+  border-bottom:2px solid #a5e5d0;
+  font-weight:700;
+  font-size:clamp(14px,1.45vw,23px);
+}
+.launch-plane figcaption span {display:block;color:#b9dfdc;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.launch-keys {position:absolute;left:7vw;bottom:4vh;display:flex;gap:18px;font-size:13px;text-transform:capitalize}
+.launch-keys kbd,.bind-grid kbd {font:600 12px 'Share Tech Mono',monospace;color:#ffdeab}
+.launch-keys kbd {padding:2px 6px;border:1px solid #d5ece867;background:#0b1b26ab}
+.sortie-overlay {padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.sortie-overlay .sortie-panel {max-height:100%;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.sortie-overlay {grid-template:minmax(0,1fr) / minmax(0,1fr)}
+.sortie-panel.guide {width:min(640px,100%);background:#10212ef7}
+.guide p {font-size:14px;line-height:1.5;color:#d7e1dd}
+.guide table {width:100%;border-collapse:collapse;font-size:clamp(12px,1.7vw,15px);table-layout:fixed}
+.guide th,.guide td {text-align:left;padding:6px 4px;overflow-wrap:anywhere;border-bottom:1px solid #8fa6b23d}
+.guide th {font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#a1dacc}
+.guide td:nth-child(2) {color:#ffdeab}
+.guide .sortie-buttons {position:sticky;bottom:0;background:#10212e;padding:6px 0}
+.flight-workshop {
+  --inset:clamp(14px,3vw,28px);
+  width:min(860px,100%);
+  padding:0 var(--inset) var(--inset);
+  background:#10212ef7;
+  scrollbar-color:#91b6b1 #172c38;
+  scroll-padding-top:86px;
+}
+.flight-workshop header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  position:sticky;
+  top:0;
+  z-index:1;
+  background:#10212e;
+  padding:14px 0;
+  margin-bottom:14px;
+  border-bottom:1px solid #bddfde44;
+}
+.flight-workshop header button {min-width:84px}
+.flight-workshop h2 {font-size:clamp(21px,4vw,36px)}
+.flight-workshop h3 {margin:15px 0 6px;font-size:18px}
+.flight-workshop p {color:#cedcdf;line-height:1.45;font-size:14px;margin:6px 0}
+.flight-workshop label {display:flex;align-items:center;gap:9px;min-height:42px;margin:0}
+.flight-workshop input {accent-color:#ffca8b;width:18px;height:18px;margin:0}
+.flight-workshop select {font:inherit;min-height:40px}
+.flight-options,.bind-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,184px),1fr));gap:6px}
+.bind-grid button {gap:5px;align-items:center;flex-wrap:wrap}
+.aircraft-bay {display:grid;grid-template-columns:1fr 1fr;gap:var(--inset)}
+.aircraft-stand,.aircraft-bay>div {min-width:0}
+.aircraft-bay .hangar-preview {
+  height:auto;
+  aspect-ratio:320/184;
+  background:linear-gradient(#6db8be15 1px,transparent 1px),linear-gradient(90deg,#6db8be15 1px,transparent 1px),radial-gradient(#315563,#142b37);
+  background-size:24px 24px,24px 24px,auto;
+}
+.aircraft-stand h3 {font-size:clamp(19px,2.5vw,28px)}
+.plane-list {margin-top:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+.plane-list button {min-height:46px;padding:6px;font-size:14px}
+.plane-list button[aria-pressed=true] {background:#674b32a6;box-shadow:inset 0 -2px #ffca8b}
+.aircraft-stats>div {display:grid;grid-template-columns:80px 1fr 46px;align-items:center;gap:8px;font-size:14px;margin:6px 0}
+.aircraft-stats dd {text-align:right;margin:0;font-variant-numeric:tabular-nums}
+.aircraft-stats dd:first-of-type {background:#405362}
+.aircraft-stats i {display:block;height:6px;background:#9bdfc8}
+@media(pointer:coarse),(max-width:760px),(max-height:510px) {
+  .launch-keys {display:none}
+}
+@media(max-height:510px) and (orientation:landscape) {
+  .sortie .launch-screen {padding-block:12px;grid-template-columns:46% 54%}
+  .launch-screen h1 {font-size:min(8vw,14vh)}
+  .launch-objective {display:none}
+  .launch-actions {margin-top:12px;gap:5px}
+  .launch-actions button {padding:6px;min-height:42px;font-size:14px}
+  .launch-actions .sortie-primary {font-size:15px;min-height:44px}
+  .launch-plane .hero-preview {max-height:58dvh;object-fit:contain}
+  .launch-screen .sortie-record {margin-bottom:0}
+  .flight-workshop header {padding:8px 0}
+}
+@media(max-width:620px) {
+  .sortie-panel.guide {padding:14px}
+  .aircraft-bay {grid-template-columns:1fr}
+  .aircraft-bay .hangar-preview {max-height:145px;object-fit:contain}
+  .flight-workshop header button {min-width:62px}
+}
+@media(orientation:portrait) {
+  .sortie .launch-screen {display:flex;flex-direction:column;justify-content:safe center;padding:18px 6vw;background:linear-gradient(0deg,#091b2cf2 16%,#0d1e3380 58%,#12283b25)}
+  .launch-briefing {display:contents}
+  .launch-screen h1 {font-size:16vw}
+  .launch-screen .sortie-kicker {margin-top:10px;text-shadow:0 1px 4px #122132}
+  .launch-plane {order:1;width:100%}
+  .hero-preview {max-height:29dvh;object-fit:contain}
+  .launch-actions,.launch-screen .sortie-record {order:2;width:100%;text-align:center}
+  .launch-objective {font-size:14px;text-align:center}
+  .launch-actions button {font-size:14px;padding-inline:4px}
+  .launch-keys {display:none}
+}

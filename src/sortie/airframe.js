@@ -59,10 +59,20 @@ for (const s of [-1,1]) {
   }
 }
 
-export const airframe=faces;
+// Keep the original swept geometry for the wide player jet. Interceptors
+// have clipped wings, a shorter nose and splayed fins.
+export const wideAirframe=faces;
+export const airframe=faces.map(({points,tone})=>({
+  tone,
+  points:points.map(([x,y,z])=>{
+    const outer=Math.max(0,Math.abs(x)-3.6);
+    const cant=y>1 && z<0?Math.sign(x)*(y-1)*.42:0;
+    return [x-Math.sign(x)*outer*.19+cant,y,z-outer*.38-Math.max(z-3,0)*.17];
+  }),
+}));
 export const liveries={
   player:['#cbd8e3','#a3b4cb','#657e9c','#394d69','#72869b','#1a2538','#29374d',
     '#2e556d','#528998','#d5fff1','#ed7243','#ffe0a3','#ff6462','#87f4bc'],
-  enemy:['#d4b8bd','#aa8190','#815268','#55394f','#99808a','#2b2335','#4a3246',
-    '#634b64','#9d7890','#ffd9a9','#d84153','#f7a57f','#ff6462','#87f4bc'],
+  enemy:['#cb5750','#94434d','#623b53','#3d3247','#9d7780','#272435','#483447',
+    '#383149','#af7c5b','#ffefbb','#fff2d2','#522d42','#ff6462','#87f4bc'],
 };
