@@ -1,3 +1,6 @@
+import {ARENA} from '../online/protocol.js';
+import {centerLine,field,fieldCenter,frontTexture,middleSector,sectorDepth} from './frontMap.js';
+import {terrainTexture} from './world.js';
 import {hangarModels,paints} from './hangarModels.js';
 import {aircraft} from './options.js';
 import {litFace,sunset} from './meshLighting.js';
@@ -31,6 +34,7 @@ export class FlightView {
   restoreWorld() {
     this.terrain?.destroy();
     this.terrain=null;
+    this.frontTextureActive=undefined;
     if (this.gl && !this.gl.isContextLost()) {
       try { this.terrain=new TerrainRenderer(this.gl); }
       catch (err) { console.error('LOWLINE terrain renderer',err); }
@@ -46,6 +50,10 @@ export class FlightView {
   destroy() {
     this.terrain?.destroy();
   }
+
+  surface(x,z) { return (this.groundHeight ?? surface)(x,z); }
+
+  sight(a,b) { return clearLine(a,b,this.groundHeight ?? surface); }
 
   reset() {
     this.eye=null;
@@ -99,11 +107,11 @@ export class FlightView {
       const goal=73+p.boost*24+portrait*9;
       this.boom=this.boom===null?goal:mix(this.boom,goal,1-Math.exp(-dt*8));
       this.eye=add(p.pos,add(scale(nose,-this.boom),scale(viewUp,27)));
-      const floor=surface(this.eye[0],this.eye[2])+6;
+      const floor=this.surface(this.eye[0],this.eye[2])+6;
       if (this.eye[1]<floor) {
         const escape=clamp((floor-this.eye[1])*.9,0,64);
         this.eye=add(this.eye,scale(frame.right,escape));
-        this.eye[1]=Math.max(floor,surface(this.eye[0],this.eye[2])+6);
+        this.eye[1]=Math.max(floor,this.surface(this.eye[0],this.eye[2])+6);
       }
       const axis=unit(sub(p.pos,this.eye));
       // Keep the horizon relative to the airframe through the top of the loop.
@@ -114,7 +122,7 @@ export class FlightView {
       this.eye=this.eye.map((v,i)=>mix(v,seat[i],blend));
       this.forward=unit(this.forward.map((v,i)=>mix(v,nose[i],blend)));
     }
-    this.eye[1]=Math.max(this.eye[1],surface(this.eye[0],this.eye[2])+2);
+    this.eye[1]=Math.max(this.eye[1],this.surface(this.eye[0],this.eye[2])+2);
     const horizontal=unit(cross(this.forward,viewUp));
     const basisUp=cross(horizontal,this.forward);
     const buffeting=this.motion===false?0:p.boost*.0013*(.6+Math.abs(p.bank));
@@ -158,7 +166,7 @@ export class FlightView {
       rows.push(Array.from({length:31},(_,j)=>{
         const x=this.eye[0]+f[0]*d+side[0]*(j-15)*d*.15;
         const z=this.eye[2]+f[2]*d+side[2]*(j-15)*d*.15;
-        const y=surface(x,z);
+        const y=this.surface(x,z);
         return { y,point:this.project([x,y,z]) };
       }));
     }
@@ -214,15 +222,27 @@ export class FlightView {
       p.pos[1]+size*(r[1]*x+u[1]*y+f[1]*z),
       p.pos[2]+size*(r[2]*x+u[2]*y+f[2]*z),
     ];
-    const engines=player?(aircraft[p.plane]?.engines || aircraft.sukhoi.engines):aircraft.sukhoi.engines;
+    const profile=p.plane==='lightning'?[8.15,-1.25]:p.plane==='rafale'?[10.8,-3.9]:p.plane==='tejas'?[9.6,-5.15]:[10.7,-5];
+    const engines=(player||p.onlineId)?(aircraft[p.plane]?.engines || aircraft.sukhoi.engines):aircraft.sukhoi.engines;
     const behind=dot(f,sub(p.pos,this.eye))>0;
-    if (player && p.boost>.14) for (const x of engines) {
-      const t=-11-p.boost*(10+2*Math.sin(time*63+x));
-      this.poly([[x-1,-.27,-9.9],[x,-.27,t],[x+1,-.27,-9.9],[x,-.53,-11]].map(v=>this.project(at(v))),'#ff8458');
-      this.poly([[x-.52,-.39,-10],[x,-.37,-11+(t+11)*.67],[x+.52,-.39,-10]].map(v=>this.project(at(v))),'#ffe4ad');
+    if ((player||p.onlineId) && p.boost>.08) for (const x of engines) {
+      const pulse=Math.sin(Math.floor(time*20)*1.7+x);
+      const plume=4+p.boost*(10+pulse);
+      const wide=engines.length===1?1.12:.9;
+      // Crossed facets give the exhaust thickness when seen through a bank.
+      for(const [radius,reach,tint] of [[wide,1,'#b871ab'],[wide*.82,.76,'#fa9170'],[wide*.53,.43,'#ffdf9c']]){
+        const tip=[x,-.30,-10-plume*reach];
+        for(const [dx,dy] of [[radius,0],[0,radius*.85]]){
+          this.poly([[x-dx,-.30-dy,-10],tip,[x+dx,-.30+dy,-10]].map(v=>this.project(at(v))),tint);
+        }
+      }
+      if(p.boost>.65) for(let cell=1;cell<=3;cell++){
+        const z=-10-plume*cell*.22, r=wide*(1-cell*.19);
+        this.poly([[x,-.30,z+.82],[x-r,-.30,z],[x,-.30,z-.83],[x+r,-.30,z]].map(v=>this.project(at(v))),'#fff0c8');
+      }
     }
-    const colors=player?(paints[p.plane]||liveries.player):liveries.enemy;
-    this.mesh(player?(hangarModels[p.plane]||airframe):airframe,at,colors);
+    const colors=(player||p.onlineId)?(paints[p.plane]||liveries.player):liveries.enemy;
+    this.mesh((player||p.onlineId)?(hangarModels[p.plane]||airframe):airframe,at,colors);
     if (behind) for (const x of engines) {
       const nozzle=(radius,fill)=>this.poly(Array.from({length:10},(_,i)=>{
         const a=i*Math.PI*.2;
@@ -232,11 +252,25 @@ export class FlightView {
       nozzle(.71,'#181d2c');
       nozzle(.47,p.boost>.15?'#ffd89d':'#b56955');
     }
-    if (player) return [-10.7,10.7].map(x=>at([x,0,-5]));
+    const tips=[-1,1].map(side=>at([side*profile[0],.17,profile[1]]));
+    for(let index=0;index<tips.length;index++){
+      const light=this.project(tips[index]);
+      if(!light || light[2]>580)continue;
+      const radius=clamp(this.focal*.29/light[2],.7,3);
+      const blink=(Math.floor(time*9)%14)===0;
+      const color=index===0?'#ff785c':'#7debd4';
+      this.ctx.fillStyle=color;
+      this.ctx.fillRect(Math.round(light[0]-radius),Math.round(light[1]),Math.ceil(radius*2),Math.ceil(radius));
+      if(blink){
+        this.ctx.fillStyle='#fff2cf';
+        this.ctx.fillRect(Math.round(light[0]),Math.round(light[1]-radius),1,Math.ceil(radius*3));
+      }
+    }
+    if (player) return tips;
   }
 
   aircraftShadow(p,helicopter=false) {
-    const ground=surface(p.pos[0],p.pos[2]);
+    const ground=this.surface(p.pos[0],p.pos[2]);
     const altitude=p.pos[1]-ground;
     if(altitude<0 || altitude>150)return;
     const [x,,z]=p.pos;
@@ -246,7 +280,7 @@ export class FlightView {
     const points=outline.map(([a,b])=>{
       const px=x+r[0]*a+f[0]*b-sunset[0]*altitude*1.9;
       const pz=z+r[2]*a+f[2]*b-sunset[2]*altitude*1.9;
-      return this.project([px,surface(px,pz)+.4,pz]);
+      return this.project([px,this.surface(px,pz)+.4,pz]);
     });
     this.poly(points,'rgba(31,38,62,'+(.38*(1-altitude/150))+')');
   }
@@ -262,7 +296,7 @@ export class FlightView {
     for (const grove of this.scenery) {
       const p=this.project(grove.pos);
       if (p && p[2]<700 && p[0]>-30 && p[0]<this.width+30 &&
-          p[1]>-30 && p[1]<this.height+30 && clearLine(this.eye,add(grove.pos,[0,3,0]))) {
+          p[1]>-30 && p[1]<this.height+30 && this.sight(this.eye,add(grove.pos,[0,3,0]))) {
         layers.push({ grove,depth:p[2] });
       }
     }
@@ -307,6 +341,13 @@ export class FlightView {
       }
     }
     if (!this.resize()) return;
+    this.groundHeight=g.surface;
+    const hasFront=Boolean(g.front);
+    if(this.frontTextureActive!==hasFront && this.terrain){
+      this.terrain.setMap(hasFront?frontTexture():terrainTexture());
+      this.frontTextureActive=hasFront;
+    }
+    this.frontLine=g.front?(g.front.neutral?centerLine:field.south-(g.front.line+1)*sectorDepth):0;
     const before=g.previous,p=g.p;
     const pose={...p,pos:p.pos.map((v,i)=>mix(before.pos[i],v,alpha)),
       yaw:before.yaw+angle(p.yaw-before.yaw)*alpha,
@@ -319,7 +360,7 @@ export class FlightView {
     else this.drawFallback(pose);
     const visible=g.enemies.filter(e=>{
       const v=this.project(e.pos);
-      return v && v[0]>-120 && v[0]<w+120 && v[1]>-120 && v[1]<h+120 && clearLine(this.eye,e.pos);
+      return v && v[0]>-120 && v[0]<w+120 && v[1]>-120 && v[1]<h+120 && this.sight(this.eye,e.pos);
     });
     // Rasterize the world objects together, then compose the instruments at
     // display resolution so that small lettering stays legible on a phone.
@@ -335,6 +376,28 @@ export class FlightView {
     }
     for(const e of visible)if(e.type==='jet'||e.type==='chopper')this.aircraftShadow(e,e.type==='chopper');
     if(p.hp)this.aircraftShadow(pose);
+    if(g.front){
+      this.drawFrontLandmarks(g);
+      for(const rover of g.front.push.convoy) {
+        if(rover.hp>0 && this.sight(this.eye,rover.pos))drawUnit(this,rover,g.time);
+      }
+    }
+    if (g.mission) {
+      this.drawObjectives(g);
+      for(const rover of g.mission.convoy) {
+        if(this.project(rover.pos) && this.sight(this.eye,rover.pos)) drawUnit(this,rover,g.time);
+      }
+    }
+    if(g.online) {
+      for(let i=0;i<72;i++){
+        const marks=[i,i+.72].map(phase=>{
+          const angle=phase*Math.PI/36;
+          const x=ARENA.x+Math.cos(angle)*ARENA.radius,z=ARENA.z+Math.sin(angle)*ARENA.radius;
+          return this.project([x,this.surface(x,z)+2,z]);
+        });
+        this.line(...marks,'#efcf908f',1.8);
+      }
+    }
     this.drawCombatants(visible,g);
     if(active && this.motion){
       this.airTravel+=pose.speed*dt;
@@ -366,7 +429,7 @@ export class FlightView {
       this.drawWake(g);
       for (let i=1;i<this.trail.length;i++) {
         const a=this.trail[i-1],b=this.trail[i];
-        const opacity=Math.max(0,.44*(1-(g.time-a.t)/.84));
+        const opacity=Math.max(0,(.40+.20*a.thrust)*(1-(g.time-a.t)/1.32));
         for (let wing=0;wing<2;wing++) this.line(this.project(a.tips[wing]),this.project(b.tips[wing]),'rgba(214,241,248,'+opacity+')',1.1);
       }
       this.ctx.save();
@@ -394,11 +457,11 @@ export class FlightView {
         }
       }
       if (tips && active && g.time-this.lastTrail>=.032) {
-        this.trail.push({tips,t:g.time});
+        this.trail.push({tips,t:g.time,thrust:pose.boost});
         this.lastTrail=g.time;
       }
     }
-    this.trail=this.trail.filter(t=>g.time-t.t<.84);
+    this.trail=this.trail.filter(t=>g.time-t.t<1.32);
     drawMuzzle(this,g,pose);
     if(sprites){
       this.ctx=c;
@@ -408,14 +471,154 @@ export class FlightView {
     if (this.cameraMix>.5){
       c.save();const panel=(this.cameraMix-.5)*2;c.globalAlpha=panel*panel*(3-2*panel);
       c.translate(0,(1-c.globalAlpha)*h*.09);
-      drawCockpit(this,g,Math.round(p.pos[1]-surface(p.pos[0],p.pos[2])));c.restore();
+      drawCockpit(this,g,Math.round(p.pos[1]-this.surface(p.pos[0],p.pos[2])));c.restore();
     }
     if (active) this.drawHud(g,visible,pose);
   }
 
+  drawFrontLandmarks(g) {
+    const {front,time}=g;
+    for(const point of front.points){
+      if(!this.project(add(point.pos,[0,14,0])))continue;
+      const home=point.index===0||point.index===front.points.length-1;
+      const at=(dx,y,dz)=>{
+        const x=point.pos[0]+dx,z=point.pos[2]+dz;
+        return this.project([x,this.surface(x,z)+y,z]);
+      };
+      const flag=point.index===middleSector && front.neutral?'#ffdf9a':point.index<=front.line?'#71e6d3':'#ef956a';
+      for(const offset of (home?[-37,0,37]:[-34,34])){
+        this.poly([at(offset-12,4,-9),at(offset+12,4,-9),at(offset+12,6,10),at(offset-12,6,10)],'#788078');
+        this.poly([at(offset-12,6,10),at(offset+12,6,10),at(offset+12,0,10),at(offset-12,0,10)],'#35444c');
+        this.line(at(offset-6,4,10.2),at(offset+6,4,10.2),'#161f2b',2);
+      }
+      if(home){
+        this.poly([at(-20,7,-14),at(20,7,-14),at(20,17,-14),at(-20,17,-14)],'#5d6264');
+        this.poly([at(-20,17,-14),at(20,17,-14),at(20,17,12),at(-20,17,12)],'#9da28f');
+        this.poly([at(-20,17,12),at(20,17,12),at(20,5,12),at(-20,5,12)],'#3d4c55');
+        this.line(at(-15,13,12.2),at(15,13,12.2),flag,2);
+        this.line(at(7,17,-5),at(7,31,-5),'#dad6ae',2);
+      }
+      if(point.index===1){
+        for(const [dx,dz] of [[-92,-58],[-68,-58],[-44,-58],[-92,-32],[-68,-32],[-44,-32]]){
+          this.line(at(dx,0,dz),at(dx,7,dz),'#5f483c',1.2);
+          this.poly([at(dx-6,5,dz),at(dx-4,11,dz),at(dx+3,13,dz),at(dx+7,7,dz),at(dx+2,4,dz)],'#926536');
+          this.poly([at(dx-5,5,dz),at(dx-4,11,dz),at(dx+3,13,dz),at(dx,8,dz)],'#c5944f');
+        }
+      }
+      if(point.index===4){
+        for(const [dx,dz,tint] of [[-84,-16,'#794735'],[-84,2,'#52736f'],[-84,20,'#8e704c']]){
+          this.poly([at(dx-17,7,dz-6),at(dx+17,7,dz-6),at(dx+17,7,dz+6),at(dx-17,7,dz+6)],tint);
+          this.poly([at(dx-17,0,dz+6),at(dx+17,0,dz+6),at(dx+17,7,dz+6),at(dx-17,7,dz+6)],'#3c3e43');
+          for(const slat of [-12,-6,0,6,12])this.line(at(dx+slat,1,dz+6.2),at(dx+slat,6,dz+6.2),tint,1);
+        }
+      }
+      if(point.index===2){
+        for(const dx of [43,62,81])for(const dz of [-77,-48]){
+          this.poly([at(dx-7,4,dz-4),at(dx+7,4,dz-4),at(dx+7,4,dz+4),at(dx-7,4,dz+4)],'#afaa91');
+          this.poly([at(dx-7,0,dz+4),at(dx+7,0,dz+4),at(dx+7,4,dz+4),at(dx-7,4,dz+4)],'#606f68');
+        }
+        for(const dx of [-24,24]){
+          this.line(at(dx,4,-91),at(dx,4,-30),'#c5b892',2);
+          for(const dz of [-85,-72,-58,-44,-31])this.line(at(dx,0,dz),at(dx,5,dz),'#d4c4a5',1);
+        }
+      }
+      if(point.index===5){
+        for(const side of [-1,1]){
+          const x=side*56;
+          this.poly([at(x-10,0,12),at(x-7,11,5),at(x+8,9,3),at(x+13,0,10)],'#7d756a');
+          this.poly([at(x-7,11,5),at(x+8,9,3),at(x+5,12,-9),at(x-5,14,-7)],'#a79b84');
+          this.line(at(x-6,2,12),at(x+11,2,11),'#493b39',1);
+        }
+      }
+      const mast=home?42:35;
+      this.line(at(0,0,0),at(0,mast,0),'#d5dbbf',2);
+      const rise=point.index===front.line?clamp((time-front.flashAt)*1.7,0,1):1;
+      const flagTop=mast-(1-rise)*15;
+      for(let i=0;i<4;i++){
+        const wave=j=>Math.sin(Math.floor(time*14)*.55-j*.85)*2;
+        this.poly([at(i*4,flagTop,wave(i)),at((i+1)*4,flagTop,wave(i+1)),
+          at((i+1)*4,flagTop-8,wave(i+1)),at(i*4,flagTop-8,wave(i))],flag);
+      }
+      this.line(at(3,flagTop-5,0),at(12,flagTop-5,0),'#f7e6c0',1);
+      if(point.index===front.line) {
+        for(const side of [-1,1]) this.line(at(side*15,1,19),at(side*15,1,57),'#8eedda',2);
+      }
+    }
+    const {push}=front;
+    if(push.exchangeAt>time+.29){
+      const pad=this.project(add(push.defend.pos,[0,9,0]));
+      for(const rover of push.raiders){
+        if(rover.hp<=0 || time-(rover.salvoAt??-Infinity)>.16)continue;
+        const muzzle=this.project(add(rover.pos,[0,3,0]));
+        if(!pad || !muzzle)continue;
+        this.line(muzzle.map((v,i)=>v+(pad[i]-v)*.34),muzzle.map((v,i)=>v+(pad[i]-v)*.64),'#ffc38c',1.5);
+      }
+    }
+  }
+
+  drawFrontHud(g,w,h,coarse) {
+    const c=this.ctx,{front}=g;
+    const mapW=w<560?94:122,mapH=coarse?112:w<560?126:147;
+    const x=w-mapW-13,y=h-mapH-(coarse?92:14);
+    c.fillStyle='#15242de8';c.fillRect(x,y,mapW,mapH);
+    const band=mapH/front.points.length;
+    for(const point of front.points){
+      const top=y+(front.points.length-1-point.index)*band;
+      c.fillStyle=front.neutral && point.index===middleSector?'#685638':point.index<=front.line?'#235e59':'#633b36';
+      c.fillRect(x+2,top+1,mapW-4,band-2);
+      c.fillStyle='#fcf3d6';c.textAlign='left';c.font='bold 9px monospace';
+      c.fillText(point.name.toUpperCase(),x+5,top+Math.min(13,band-3));
+    }
+    c.strokeStyle='#f2d4a3';c.strokeRect(x+.5,y+.5,mapW-1,mapH-1);
+    const py=z=>y+clamp((z-field.north)/(field.south-field.north),0,1)*mapH;
+    const trackX=x+mapW*.68,trackW=mapW*.30;
+    const px=xw=>trackX+clamp((xw-field.left)/(field.right-field.left),.05,.95)*trackW;
+    this.line([trackX,py(centerLine)],[x+mapW-1,py(centerLine)],'#fff0c2',1);
+    this.line([trackX,py(this.frontLine)],[x+mapW-1,py(this.frontLine)],'#f0d98f',2);
+    for(const rover of [...front.push.raiders,...front.push.convoy]){
+      if(rover.hp<=0)continue;
+      c.fillStyle=rover.friendly?'#79f3c9':'#ff9d75';
+      c.fillRect(px(rover.pos[0])-2,py(rover.pos[2])-2,4,4);
+    }
+    const [cx,cy]=[px(g.p.pos[0]),py(g.p.pos[2])];
+    const yaw=g.p.yaw;
+    const arrow=(dx,dy)=>[cx+Math.cos(yaw)*dx-Math.sin(yaw)*dy,cy+Math.sin(yaw)*dx+Math.cos(yaw)*dy];
+    this.poly([arrow(0,-6),arrow(4,4),arrow(-4,4)],'#fff7dd','#14232a');
+    const aim=front.push.attack;
+    const target=this.project(add(aim.pos,[0,38,0]));
+    if(target && target[0]>25 && target[0]<w-25 && target[1]>113 && target[1]<h*.75){
+      const [a,b]=target;
+      this.poly([[a,b-6],[a+6,b],[a,b+6],[a-6,b]],'#142b39','#ffda98');
+    }
+  }
+
+  drawObjectives(g) {
+    const points=[...g.mission.points].sort((a,b)=>length(sub(b.pos,this.eye))-length(sub(a.pos,this.eye)));
+    for(const point of points){
+      const at=(x,y,z)=>this.project(add(point.pos,[x,y,z]));
+      if(!at(0,0,0) || !this.sight(this.eye,add(point.pos,[0,6,0])))continue;
+      this.poly([at(-10,2,-10),at(10,2,-10),at(10,2,10),at(-10,2,10)],'#273f46','#8e9690');
+      for(const side of [-1,1]){
+        const x=side*13;
+        this.poly([at(x-5,0,-5),at(x+5,0,-5),at(x+5,4,-5),at(x-5,4,-5)],'#635d5a');
+        this.poly([at(x-5,4,-5),at(x+5,4,-5),at(x+5,4,6),at(x-5,4,6)],'#a69b79');
+        this.poly([at(x-5,0,6),at(x+5,0,6),at(x+5,4,6),at(x-5,4,6)],'#514c50');
+        this.line(at(x-3,3,6.1),at(x+3,3,6.1),'#262c34',2);
+      }
+      this.line(at(0,2,0),at(0,25,0),'#e1d3ab',2);
+      const flag=point.held?'#82ead0':point===g.mission.next?'#ffce87':'#a5a8a7';
+      for(let strip=0;strip<4;strip++){
+        const x=strip*3;
+        const flap=k=>2*Math.sin(Math.floor(g.time*12)*.5+k*.77);
+        this.poly([at(x,24,flap(strip)),at(x+3,24,flap(strip+1)),at(x+3,18,flap(strip+1)),at(x,18,flap(strip))],flag);
+        this.line(at(x,18,flap(strip)),at(x+3,18,flap(strip+1)),'#46434f',1);
+      }
+    }
+  }
+
   drawWake(g) {
     const [x,y,z] = g.p.pos;
-    const ground = surface(x,z);
+    const ground = this.surface(x,z);
     if (ground>WATER+.1 || y-ground>21 || !g.p.hp) return;
     const f = direction(g.p.yaw,0), side = cross(f,UP);
     for (const s of [-1,1]) {
@@ -432,9 +635,23 @@ export class FlightView {
     }
   }
 
+  objectiveCue(target,pose,color) {
+    const w=this.width,h=this.height;
+    const projected=this.project(add(target,[0,28,0]));
+    if(projected && projected[0]>24 && projected[0]<w-24 && projected[1]>113 && projected[1]<h*.73)return;
+    const [dx,dy,dz]=sub(target,pose.pos);
+    const offset=angle(Math.atan2(dx,-dz)-pose.yaw);
+    const x=w/2+clamp(offset*36,-52,52),y=119;
+    const horizontal=Math.abs(offset)>.16;
+    const sign=horizontal?Math.sign(offset):Math.sign(pose.pitch-Math.atan2(dy,Math.hypot(dx,dz)))||1;
+    const points=horizontal?[[x+7*sign,y],[x-3*sign,y-5],[x-3*sign,y+5]]
+      :[[x,y+7*sign],[x-5,y-3*sign],[x+5,y-3*sign]];
+    this.poly(points,'#1c2c37',color);
+  }
+
   drawHud(g,visible,pose) {
     const c = this.ctx, w=this.width, h=this.height;
-    const p = g.p, alt = Math.round(p.pos[1]-surface(p.pos[0],p.pos[2]));
+    const p = g.p, alt = Math.round(p.pos[1]-this.surface(p.pos[0],p.pos[2]));
     const small = w<560;
     const pad = small ? 13 : 22;
     const text = (value,x,y,color='#edf8ee',align='left',size=12) => {
@@ -457,7 +674,13 @@ export class FlightView {
       const progress=clamp((g.time-g.lastDamage)/REPAIR_DELAY,0,1);
       c.fillStyle='#ffbe92';c.fillRect(pad,40,bar*progress,2);
     }
-    text(g.score.toLocaleString(),w/2,32,'#fff5d7','center',23);
+    if(g.online){
+      const time=Math.ceil(g.online.seconds);
+      text(Math.floor(time/60)+':'+String(time%60).padStart(2,'0'),w/2,32,'#fff5d7','center',23);
+      const leaders=[...g.online.roster].sort((a,b)=>b.k-a.k||a.d-b.d);
+      const pilot=leaders.find(p=>p.id===g.online.id);
+      text('YOU '+pilot.k+'–'+pilot.d+'   ·   '+leaders[0].name.toUpperCase()+' '+leaders[0].k,w/2,52,'#e9f8ec','center',small?10:12);
+    }else text(g.score.toLocaleString(),w/2,32,'#fff5d7','center',23);
     if (g.chain>0) {
       const left=clamp((g.chainUntil-g.time)/CHAIN_WINDOW,0,1);
       const color=left<.25?'#ffb480':'#b5edd6';
@@ -468,11 +691,11 @@ export class FlightView {
       c.fillStyle=color;
       c.fillRect(w/2-38,49,Math.ceil(76*left),3);
     }
-    text('THREAT '+g.tier,w-pad,64,'#ffe2a8','right');
+    text(g.online?'DEATHMATCH':'THREAT '+g.tier,w-pad,64,'#ffe2a8','right');
     text(Math.round(p.speed*3.6)+' KM/H',pad,57);
     text('ALT '+alt+' M',pad,76,alt<28?'#ffad81':'#edf8ee');
     const missiles=g.nextMissile>g.time?(g.nextMissile-g.time).toFixed(1):'∞';
-    text((g.loadout.missiles?'AGM '+missiles+'  ':'')+(g.loadout.bombs?'GBU '+g.bombs+'  ':'')+'FLR '+(g.nextFlare<=g.time?'✓':Math.ceil(g.nextFlare-g.time)),w-pad,80,'#ffe2a8','right',small?10:12);
+    text((g.loadout.missiles?'AGM '+missiles+'  ':'')+(g.loadout.bombs?'GBU ∞  ':'')+'FLR '+(g.nextFlare<=g.time?'✓':Math.ceil(g.nextFlare-g.time)),w-pad,80,'#ffe2a8','right',small?10:12);
     const aim = this.project(add(pose.pos,scale(direction(pose.yaw,pose.pitch),400)));
     if (this.cameraMix>.45 && w>=470) {
       c.save();c.globalAlpha=clamp((this.cameraMix-.45)/.55,0,1);
@@ -497,8 +720,8 @@ export class FlightView {
         }
       }
     }
-    if (g.loadout.bombs && g.bombs && alt<450 && Math.sin(pose.pitch)<-.11) {
-      const impact=bombImpact(pose);
+    if (g.loadout.bombs && alt<450 && Math.sin(pose.pitch)<-.11) {
+      const impact=bombImpact(pose,g.surface);
       const marker=impact && this.project(impact);
       if (marker && marker[0]>20 && marker[0]<w-20 && marker[1]>112 && marker[1]<h*.72) {
         const [x,y]=marker, color='#ffc18c';
@@ -512,7 +735,7 @@ export class FlightView {
       const [x,y,z] = v;
       const r = clamp(TYPES[e.type].radius*this.focal/z,9,25);
       const locked = e===g.lock;
-      const color=e.warningAt!==null?'#ff7558':locked?'#edffc1':'#ffbe92';
+      const color=e.protected?'#a3dadf':e.warningAt!==null?'#ff7558':locked?'#edffc1':'#ffbe92';
       c.strokeStyle=color; c.lineWidth=locked?1.5:1;
       for(const sx of [-1,1])for(const sy of [-1,1]){
         c.beginPath();
@@ -525,30 +748,83 @@ export class FlightView {
         const remaining = clamp((e.warningAt-g.time)/WARNING_TIME[e.type],0,1);
         this.line([x-r,y+r+4],[x+r-2*r*remaining,y+r+4],color,2);
       }
-      if (locked || (!small && (z<440 || e.warningAt!==null))) {
+      if (e.onlineId) text(e.name+(e.protected?' · SAFE':''),clamp(x,63,w-63),y-r-5,color,'center',10);
+      else if (locked || (!small && (z<440 || e.warningAt!==null))) {
         text(locked?(g.lockTime>=LOCK_DELAY?'LOCKED':'ACQUIRING'):TYPES[e.type].name,clamp(x,63,w-63),y-r-5,color,'center',10);
       }
-      if (e.hp<TYPES[e.type].hp) {
+      const maxHull=e.onlineId?100:TYPES[e.type].hp;
+      if (e.hp<maxHull) {
         this.line([x-r,y+r+8],[x+r,y+r+8],'#15232d',2);
-        this.line([x-r,y+r+8],[x-r+2*r*e.hp/TYPES[e.type].hp,y+r+8],color,2);
+        this.line([x-r,y+r+8],[x-r+2*r*e.hp/maxHull,y+r+8],color,2);
       }
     }
-    const warning = g.groundWarning ? 'PULL UP' : g.incoming ? 'INCOMING FIRE' : '';
+    const guidedThreat=g.incoming && g.shots.some(s=>s.kind==='seeker' && !s.diverted);
+    const warning = g.online?.respawn>0 ? 'RESPAWN IN '+Math.ceil(g.online.respawn) : g.online?.out ? 'RETURN TO ARENA'+(g.online.outTime>0?' · '+Math.ceil(g.online.outTime):'') : g.groundWarning ? 'PULL UP' : guidedThreat ? 'MISSILE INBOUND' : g.incoming ? 'INCOMING FIRE' : '';
     if (warning) text(warning,w/2,Math.max(117,h*.31),'#ffc09c','center',16);
     if(g.hint && !warning) {
       const y=h*.81;
       c.fillStyle='#10232de6';c.fillRect(w/2-78,y-15,156,23);
       text(g.hint,w/2,y,'#ffe4ab','center',12);
     }
-    const messageY=small?103:g.chain?70:59;
+    if (this.mouseStick) {
+      const x=w*.5+this.mouseStick.x*36,y=h*.5-this.mouseStick.y*36;
+      this.line([x-5,y+3],[x,y-3],'#b4ffeb',1.5);
+      this.line([x,y-3],[x+5,y+3],'#b4ffeb',1.5);
+    }
+    const messageY=(g.mission||g.front)?104:g.online?77:small?103:g.chain?70:59;
+    if(g.front){
+      const {push}=g.front;
+      const live=push.raiders.filter(unit=>unit.hp>0);
+      const advancing=g.time>=push.departAt && live.length>0;
+      const escorting=push.defense.every(unit=>unit.hp<=0);
+      const action=advancing?'DEFEND ':escorting?'ESCORT ':'CLEAR ';
+      const status=action+(advancing?push.defend.name:push.attack.name).toUpperCase();
+      const progress=advancing?(push.postHp>0?' · POST '+Math.ceil(push.postHp/94*100)+'%':' · FLAG AT RISK')
+        :escorting?' · '+push.convoy.filter(unit=>unit.hp>0).length+'/3 UNITS':'';
+      const away=p.pos[0]<field.left-140||p.pos[0]>field.right+140||p.pos[2]<field.north-140||p.pos[2]>field.south+140;
+      const destination=(advancing?push.defend:push.attack).pos;
+      this.objectiveCue(destination,pose,advancing?'#ffaf86':'#ffe3a7');
+      const [dx,,dz]=sub(destination,p.pos);
+      const heading=(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360;
+      text((away?'RETURN '+String(heading).padStart(3,'0')+'° · ':status+' · '+String(heading).padStart(3,'0')+'° · ')+Math.round(Math.hypot(dx,dz))+' M'+(small?'':progress),w/2,83,
+        advancing?'#ffb697':'#9af6d8','center',small?10:12);
+    }
+    if (g.mission) {
+      const {points,next,counters}=g.mission;
+      const held=points.filter(point=>point.held).length;
+      const counter=counters.reduce((soonest,unit)=>{
+        const distance=Math.hypot(unit.pos[0]-unit.objective.pos[0],unit.pos[2]-unit.objective.pos[2]);
+        return !soonest || distance<soonest.distance?{unit,distance}:soonest;
+      },null);
+      const target=counter?.unit.pos ?? next?.pos;
+      let course='';
+      if(target){
+        this.objectiveCue(target,pose,counter?'#ffaf86':'#ffe3a7');
+        const [dx,,dz]=sub(target,p.pos);
+        const heading=(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360;
+        course=' · '+String(heading).padStart(3,'0')+'° · '+Math.round(Math.hypot(dx,dz))+' M';
+      }
+      const objective=counter?counter.unit.objective.name.toUpperCase()+' · '+Math.ceil(counter.distance/16)+'S':(next?.name.toUpperCase()??'ISLAND HELD');
+      text(held+'/3 HELD · '+objective+course,
+        w/2,82,counter?'#ffaf86':'#b7f6d1','center',small?10:12);
+      for(const point of points){
+        const mark=this.project(add(point.pos,[0,28,0]));
+        if(!mark || mark[0]<18 || mark[0]>w-18 || mark[1]<114 || mark[1]>h*.75)continue;
+        if(point!==next&&!point.held)continue;
+        const [x,y]=mark,color=point.held?'#9af6d8':'#ffda98';
+        this.poly([[x,y-6],[x+6,y],[x,y+6],[x-6,y]],'#142b39',color);
+      }
+    }
     if (g.time<g.messageUntil) text(g.message,w/2,messageY,'#fff5d7','center',small?11:14);
-    else {
+    else if(g.online?.safe>0)text('SPAWN PROTECTION',w/2,messageY,'#bee9e3','center',12);
+    else if(!g.online) {
       const site=g.sites.get(g.lock?.site) ?? [...g.sites.values()].find(site=>site.name===g.sector);
-      text((site?.name ?? g.sector)+(site?.remaining?' · '+site.remaining+' defenses':''),
+      text((g.mission?.convoy.length?'Convoy advancing':site?.name ?? g.sector)+(site?.remaining?' · '+site.remaining+' defenses':''),
         w/2,messageY,'#e4f6ed','center',small?10:12);
     }
     const coarse=window.matchMedia('(pointer: coarse)').matches;
-    this.drawRadar(g,w-48,h-(coarse?144:57));
+    if(g.front) this.drawFrontHud(g, w, h, coarse);
+    else this.drawRadar(g,w-48,h-(coarse?144:57));
     const hit=clamp(1-(g.time-g.lastDamage)/.30,0,1);
     if (hit) {
       c.strokeStyle='rgba(255,83,58,'+hit*.59+')';
@@ -570,12 +846,13 @@ export class FlightView {
     }
     this.line([x,y-7],[x,y+5],'#e5ffe9',1.5);
     const f=direction(g.p.yaw,0),side=cross(f,UP);
-    for (const e of g.enemies) {
+    const contacts=g.mission?[...g.enemies,...g.mission.points.map(p=>({pos:p.pos,friendly:p.held,type:'objective'}))]:g.enemies;
+    for (const e of contacts) {
       const d=sub(e.pos,g.p.pos);
       const scale=29*(g.stats.radar??1);
       const dx=dot(d,side)/scale,dy=-dot(d,f)/scale;
       if (Math.hypot(dx,dy)>r-2) continue;
-      c.fillStyle=e.warningAt!==null?'#ff604f':e.type==='jet'||e.type==='chopper'?'#ffdd9b':'#f7a98c';
+      c.fillStyle=e.type==='objective'?(e.friendly?'#9af6d8':'#ffe49b'):e.warningAt!==null?'#ff604f':e.type==='jet'||e.type==='chopper'?'#ffdd9b':'#f7a98c';
       const size=e.type==='artillery'||e.type==='destroyer'?4:3;
       c.fillRect(x+dx-size/2,y+dy-size/2,size,size);
     }

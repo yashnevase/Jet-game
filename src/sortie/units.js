@@ -6,6 +6,10 @@ const TREE=['#343e35','#425b43','#547457','#73866a','#8b7148','#4b433c'];
 const COPPER=['#783e38','#a54834','#d96b38','#e7a645','#ae6330','#4b433c'];
 const OLIVE=['#35443c','#53604b','#6e7859','#9a9e74','#c3bc8a','#232f32','#b7784e',
   '#73aaa8','#ded0a4','#66634f','#44483c','#aba37b','#d4e3ca','#f7d89b'];
+const FRIENDLY_ARMOR=['#273943','#3c5b59','#56796c','#809785','#b0b999','#1e2e36',
+  '#b98559','#7bd9bd','#d4cb9c','#52665f','#44535b','#9cb497','#d9ebe2','#f2d5a0'];
+const ENEMY_ARMOR=['#392f37','#63483f','#8d6350','#b18a64','#d0b589','#262936',
+  '#c77f56','#f3a168','#e5c691','#73564e','#553f3e','#c5a079','#f2d6b8','#ffd5a0'];
 
 function face(mesh,tone,...points) { mesh.push({tone,points}); }
 
@@ -212,7 +216,93 @@ function trees() {
   return m;
 }
 
-const models={ flak:ship(false),destroyer:ship(true),artillery:battery(),radar:radar(),chopper:helicopter(),
+const rover=[];
+block(rover,0,-1,0,3.6,1.5,6,[2,1,5]);
+block(rover,0,1,.9,2.8,1.3,3.4,[1,0,2]);
+block(rover,0,2.5,.4,1.7,.65,1.5,[2,1,4]);
+block(rover,0,2.45,2.7,.29,.25,2.45,[4,0,2]);
+for(const side of [-1,1]){
+  block(rover,side*3.5,-1.3,0,.8,1.1,5.6,[4,2,5]);
+  for(const z of [-4,-1.4,1.4,4]) block(rover,side*4.1,-1.2,z,.3,.7,.75,[1,2,5]);
+  block(rover,side*2.3,.15,6.05,.57,.43,.16,[13,13,4]);
+}
+
+const carrier=[];
+block(carrier,0,-1,0,3.8,1.5,6,[2,1,5]);
+block(carrier,0,1,2.6,2.9,1.4,2.2,[1,0,2]);
+block(carrier,0,1,-2.1,3.2,1.4,2.1,[8,9,2]);
+block(carrier,0,2.45,-2.1,2.88,.27,2,[1,2,3]);
+for(const z of [-3.4,-2.1,-.8]){
+  block(carrier,0,2.71,z,2.96,.1,.12,[11,8,2]);
+}
+block(carrier,2.6,1.4,.55,.14,2.1,.14,[4,5,5]);
+face(carrier,7,[-2.45,2.25,4.85],[2.45,2.25,4.85],[2.3,1.35,4.9],[-2.3,1.35,4.9]);
+for(const side of [-1,1]){
+  block(carrier,side*3.45,-1.15,0,.88,1.05,5.5,[4,2,5]);
+  for(const z of [-3.8,0,3.8])block(carrier,side*4.16,-1.15,z,.23,.7,.84,[1,2,5]);
+  block(carrier,side*2.3,.15,6.05,.57,.43,.16,[13,13,4]);
+}
+
+const tankHull=[];
+const tankTop=[];
+const tankBarrel=[];
+const trackMarks=[];
+for(const side of [-1,1]){
+  const x=side*4.25;
+  prism(tankHull,[[x-1.15,-6.4],[x+1.15,-6.4],[x+1.25,-4.9],[x+1.25,5.55],
+    [x+.85,6.5],[x-.85,6.5],[x-1.25,5.55],[x-1.25,-4.9]],.35,2.1,[5,0,10]);
+  block(tankHull,x,1.8,-.05,1.28,.62,5.4,[10,1,2]);
+  for(const z of [-4.65,-2.4,0,2.4,4.65]){
+    const wheel=Array.from({length:6},(_,i)=>[side*5.51,1.2+Math.sin(i*Math.PI/3)*.56,z+Math.cos(i*Math.PI/3)*.67]);
+    face(tankHull,1,...wheel);
+  }
+  for(let i=0;i<8;i++){
+    const z=-4.9+i*1.35;
+    trackMarks.push([[x-.7,2.44,z],[x+.7,2.44,z]]);
+  }
+  block(tankHull,side*2.82,2.05,6.35,.45,.32,.13,[4,8,13]);
+}
+prism(tankHull,[[-3.73,-5.85],[3.73,-5.85],[3.92,4.8],[2.88,6.15],[-2.88,6.15],[-3.92,4.8]],1.15,2.75,[0,1,2]);
+face(tankHull,3,[-3.82,2.8,3.75],[3.82,2.8,3.75],[2.77,1.96,6.46],[-2.77,1.96,6.46]);
+block(tankHull,0,2.76,-3.9,2.93,.27,1.35,[1,2,3]);
+for(const z of [-4.62,-4.16,-3.7,-3.24])block(tankHull,0,3.04,z,2.48,.05,.075,[0,5,5]);
+prism(tankTop,[[-2.45,-2.72],[2.45,-2.72],[2.91,-1.34],[2.61,1.66],[1.39,2.72],[-1.39,2.72],[-2.61,1.66],[-2.91,-1.34]],2.72,4.52,[1,2,3]);
+prism(tankTop,[[-2.4,-1.71],[1.86,-1.71],[2.16,-.81],[-2.2,-.81]],4.53,4.59,[7,7,7]);
+block(tankTop,-.84,4.51,.31,.92,.31,.78,[0,1,4]);
+block(tankTop,1.27,4.53,.38,.31,.48,.39,[5,2,7]);
+block(tankTop,-1.85,4.4,-1.75,.062,1.4,.065,[0,4,4]);
+block(tankBarrel,0,3.35,2.39,.75,.9,.82,[1,2,4]);
+block(tankBarrel,0,3.56,4.76,.34,.46,2.04,[5,1,3]);
+block(tankBarrel,0,3.48,6.6,.48,.63,.57,[0,3,2]);
+
+// Held poses keep the gait deliberate on the low-resolution world layer.
+const squadFormation=[[-5,3],[4,2],[-3,-4],[7,-5]];
+const infantryFrames=Array.from({length:8},(_,index)=>{
+  const pose=[];
+  const phase=index*Math.PI/4;
+  const swing=Math.sin(phase),lift=Math.cos(phase);
+  prism(pose,[[-.44,-.3],[.44,-.3],[.49,.27],[-.49,.27]],1.0,1.93,[1,2,3]);
+  block(pose,0,1.03,-.35,.35,.65,.18,[10,0,2]);
+  block(pose,0,1.84,.09,.47,.12,.195,[7,7,7]);
+  prism(pose,[[-.29,-.19],[.23,-.19],[.31,.04],[.2,.34],[-.23,.34],[-.32,.07]],1.94,2.45,[1,3,4]);
+  face(pose,13,[-.19,2.23,.345],[.19,2.23,.345],[.17,2.06,.345],[-.17,2.06,.345]);
+  for(const side of [-1,1]){
+    const step=side*swing;
+    const foot=.21*Math.max(0,side*lift);
+    const knee=side*.25;
+    face(pose,2,[knee-.15,1.08,-.13],[knee+.15,1.08,-.13],
+      [knee+.17,.09+foot,step*.64],[knee-.17,.09+foot,step*.64]);
+    face(pose,1,[knee-.15,1.08,-.13],[knee-.17,.09+foot,step*.64],
+      [knee-.17,.09+foot,step*.64-.25],[knee-.15,1.08,-.39]);
+    block(pose,knee,.025+foot,step*.64+.05,.19,.18,.25,[5,0,2]);
+    const arm=side*.52;
+    face(pose,3,[arm-.12,1.86,.14],[arm+.12,1.86,.14],
+      [arm+.12,1.18,-step*.30+.11],[arm-.12,1.18,-step*.30+.11]);
+  }
+  return pose;
+});
+
+const models={ rover,carrier, flak:ship(false),destroyer:ship(true),artillery:battery(),radar:radar(),chopper:helicopter(),
   gun:turret(false),heavyGun:turret(true),dish,trees:trees() };
 
 const lodge=[];
@@ -248,8 +338,88 @@ function transform(pos,yaw,pitch=0,roll=0,size=1) {
   return ([x,y,z])=>[pos[0]+size*(r[0]*x+u[0]*y+f[0]*z),pos[1]+size*(r[1]*x+u[1]*y+f[1]*z),pos[2]+size*(r[2]*x+u[2]*y+f[2]*z)];
 }
 
+function drawSquad(view,e,time) {
+  const screen=view.project(e.pos);
+  if(!screen || screen[2]>950)return;
+  const formation=transform(e.pos,e.yaw);
+  const ground=view.groundHeight ?? surface;
+  const colors=e.friendly?FRIENDLY_ARMOR:ENEMY_ARMOR;
+  const phase=e.moving?Math.floor(time*14):0;
+  const order=squadFormation.map(([x,z],index)=>{
+    const origin=formation([x,0,z]);
+    origin[1]=ground(origin[0],origin[2])+.16;
+    return {origin,index,depth:view.project(origin)?.[2]??0};
+  }).sort((a,b)=>b.depth-a.depth);
+  for(const {origin,index,depth} of order){
+    if(depth<=0)continue;
+    const frame=e.moving?(phase+index*3)%infantryFrames.length:0;
+    const at=transform(origin,e.yaw,e.moving?.09:0,0,1.38);
+    const feet=view.project(origin);
+    if(depth>420){
+      const head=view.project(at([0,2.45,0]));
+      if(head && feet){
+        view.line(feet,head,colors[0],2.2);
+        view.line(head,[head[0],head[1]+2],colors[7],1.2);
+      }
+    }else{
+      const shadow=[[-.7,.35,-.24],[.66,.35,-.29],[.85,.35,.7],[-.15,.35,.72]].map(point=>view.project(at(point)));
+      view.poly(shadow,'#292d37b0');
+      view.mesh(infantryFrames[frame],at,colors);
+    }
+  }
+}
+
+function drawGroundDust(view,e,time) {
+  const {pos,type}=e;
+  if(e.moving===false || (type==='tank'&&!e.moving))return;
+  const f=direction(e.yaw,0),r=flightBasis(e.yaw,0).right;
+  const ground=view.groundHeight ?? surface;
+  for(let i=0;i<5;i++){
+    const age=(Math.floor(time*13)*.2+i*.2)%1;
+    const rear=add(add(pos,scale(f,-6-age*19)),scale(r,(i%2?1:-1)*(2.6+age*3.5)));
+    rear[1]=ground(rear[0],rear[2])+1+age*4;
+    const puff=view.project(rear);
+    if(!puff || puff[2]>560)continue;
+    const radius=Math.max(.7,Math.min(5,view.focal*(.55+age*1.4)/puff[2]));
+    view.ctx.fillStyle='rgba(216,174,127,'+(.38*(1-age))+')';
+    view.ctx.fillRect(Math.round(puff[0]-radius),Math.round(puff[1]-radius),Math.ceil(radius*2),Math.ceil(radius));
+  }
+}
+
+function drawTank(view,e,time) {
+  drawGroundDust(view,e,time);
+  const {pos,yaw}=e;
+  const y=(view.groundHeight ?? surface)(pos[0],pos[2]);
+  const origin=[pos[0],y+.12,pos[2]];
+  const at=transform(origin,yaw,e.pitch,e.roll,1.24);
+  const colors=e.friendly?FRIENDLY_ARMOR:ENEMY_ARMOR;
+  const shade=[[-5.7,.24,-5.9],[5.2,.24,-6.3],[5.7,.24,6.3],[-4.9,.24,7.1]];
+  view.poly(shade.map(point=>view.project(at(point))),'#292d37a0');
+  view.mesh(tankHull,at,colors);
+  const depth=view.project(origin)?.[2]??Infinity;
+  if(depth<375){
+    const shift=e.moving?(Math.floor(time*15)%4)*.29:0;
+    for(const [a,b] of trackMarks){
+      const trace=([x,y,z])=>view.project(at([x,y,z+shift]));
+      view.line(trace(a),trace(b),colors[0],1);
+    }
+  }
+  const turretYaw=Number.isFinite(e.aimYaw) && Number.isFinite(e.salvoAt) ? e.aimYaw : yaw;
+  const turret=transform(origin,turretYaw,e.pitch,e.roll,1.24);
+  const age=time-(e.salvoAt??-Infinity);
+  const recoil=Math.max(0,1-age/.19)*.62;
+  view.mesh(tankTop,turret,colors);
+  view.mesh(tankBarrel,([x,y,z])=>turret([x,y,z-recoil]),colors);
+  if(age>=0 && age<.075){
+    const flare=[[0,3.74,10.4],[-.95,3.9,7.4],[0,3.74,6.7],[.95,3.57,7.4]].map(point=>view.project(turret(point)));
+    view.poly(flare,'#ffe0a1');
+  }
+}
+
 export function drawUnit(view,e,time) {
   const {pos,type}=e;
+  if(type==='infantry')return drawSquad(view,e,time);
+  if(type==='tank')return drawTank(view,e,time);
   const ship=type==='flak'||type==='destroyer';
   const size=type==='radar'?1:1.12;
   const at=transform(ship?add(pos,[0,Math.sin(time*2+e.phase)*.44,0]):pos,e.yaw,e.pitch,e.roll,size);
@@ -264,7 +434,19 @@ export function drawUnit(view,e,time) {
       view.line(view.project(a),view.project(b),'rgba(194,234,231,'+(.46-i*.09)+')',1.8-i*.18);
     }
   }
-  view.mesh(models[type],at,type==='chopper'||type==='artillery'?OLIVE:COLORS);
+  if(type==='rover')drawGroundDust(view,e,time);
+  view.mesh(models[type==='rover'&&e.friendly?'carrier':type],at,type==='chopper'||type==='artillery'||(type==='rover'&&!e.friendly)?OLIVE:COLORS);
+  if (type==='rover'){
+    const lamps=e.friendly?'#f3d59f':'#f49b7d';
+    for(const side of [-1,1]){
+      const lamp=view.project(at([side*2.64,-.18,-6.05]));
+      if(lamp && lamp[2]<390){
+        view.ctx.fillStyle=lamps;
+        view.ctx.fillRect(Math.round(lamp[0]),Math.round(lamp[1]),2,1);
+      }
+    }
+    view.line(view.project(at([-1.3,3.25,.4])),view.project(at([1.3,3.25,.4])),e.friendly?'#85efdb':'#ff9c75',2);
+  }
   if (type==='radar') view.mesh(models.dish,transform(add(pos,[3,11,0]),time*1.5,.23),COLORS);
   if(type==='artillery'){
     const mount=transform(at([0,-4.3,-3.8]),e.aimYaw,0,0,size);

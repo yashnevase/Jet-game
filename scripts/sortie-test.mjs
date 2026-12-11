@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { MAX_ENEMIES, Sortie, STEP, TOP_SPEED, TYPES, WARNING_TIME } from '../src/sortie/simulation.js';
+import { field, frontSurface, middleSector, sectorNames, sectorZ } from '../src/sortie/frontMap.js';
+import { updateFront } from '../src/sortie/frontline.js';
 import { FlightView } from '../src/sortie/view.js';
 import { angle, dot, length, sub, surface, TILE } from '../src/sortie/world.js';
 
@@ -65,12 +67,10 @@ for (const e of pressure.enemies) e.actionAt=Infinity;
 const initialCount=pressure.enemies.length;
 pressure.time = 30;
 pressure.score = 1000;
-pressure.bombs = 0;
 pressure.update(STEP,{});
 assert.equal(pressure.tier,3);
-assert.equal(pressure.bombs,6);
 assert.equal(pressure.enemies.length,initialCount+1);
-console.log('PASS time and score escalate threats and award rearm');
+console.log('PASS time and score escalate threats');
 
 const unlimited=new Sortie(sound,12);
 for(let i=0;i<25;i++){
@@ -167,11 +167,11 @@ console.log('PASS chopper patrol, armored battery, telegraphed ballistic damage 
 
 const bomber=new Sortie(sound,12);
 bomber.p.pos[1]=600;
-const ammo=bomber.bombs;
+const bombCount=()=>bomber.shots.filter(s=>s.kind==='bomb').length;
 fly(bomber,.2,{bomb:true});
-assert.equal(bomber.bombs,ammo-1);
+assert.equal(bombCount(),2);
 fly(bomber,.63,{bomb:true});
-assert.equal(bomber.bombs,ammo-4);
+assert.equal(bombCount(),8);
 assert.ok(bomber.shots.some(s=>s.kind==='bomb' && s.velocity[1]<0));
 console.log('PASS gravity bombs support a tap and four-bomb ripple');
 
@@ -184,3 +184,142 @@ for (let n=-4;n<=4;n++) {
   assert.ok(frontier.enemies.length<=MAX_ENEMIES && frontier.sites.size<14);
 }
 console.log('PASS batteries and patrols stream across sectors with bounded state');
+
+function solo(plane) {
+  const g=new Sortie(sound,12);
+  g.loadout.plane=plane;
+  g.reset();
+  g.p.pos=[0,1500,0];
+  g.enemies=[];
+  g.nextSiteCheck=Infinity;
+  g.nextWave=Infinity;
+  return g;
+}
+
+for(const plane of ['sukhoi','rafale','tejas','lightning']){
+  const g=solo(plane);
+  for(let i=0;i<30;i++){
+    g.weapons({bomb:true}); g.weapons({}); g.time++;
+  }
+  assert.equal(g.shots.length,plane==='sukhoi'?60:30);
+  g.shots=[];
+  g.p.hp=60;
+  for(let i=0;i<2;i++) g.shoot('seeker',[0,1500,110+i],[0,0,-1],460,3,21,g.p);
+  g.update(STEP,{flare:true});
+  assert.equal(g.shots.filter(s=>s.diverted).length,2);
+  assert.equal(g.incoming,false);
+  assert.equal(g.p.hp>65,plane==='rafale');
+  const hp=g.p.hp;
+  fly(g,1);
+  assert.ok(g.p.hp>=hp);
+}
+const control=solo('tejas'), rolling=solo('tejas');
+fly(control,.45,{boost:true});
+fly(rolling,.45,{boost:true,roll:1});
+assert.ok(rolling.p.speed>control.p.speed+40);
+for(const plane of ['lightning','rafale']){
+  const g=solo(plane);
+  const target=g.spawn('jet',0,-400,1500);
+  g.p.yaw=0;
+  for(let i=0;i<40;i++){g.time+=STEP;g.acquire(STEP);}
+  g.p.yaw=Math.PI/2;
+  g.time+=.3;g.acquire(STEP);
+  if(plane==='lightning') assert.equal(g.lock,target);
+  else assert.equal(g.lock,null);
+  g.time+=1;g.acquire(STEP);assert.equal(g.lock,null);
+}
+console.log('PASS unlimited bomb reserves, paired racks, flare protection, single repair pulse, roll thrust and track memory');
+
+const capture=solo('tejas');
+capture.startCapture();
+const [shore,relay,north]=capture.mission.points;
+for(const unit of relay.defenders) capture.hit(unit,200);
+fly(capture,6);
+assert.equal(relay.held,false,'Linked sites cannot be captured out of order');
+for(const unit of shore.defenders) capture.hit(unit,200);
+fly(capture,6);
+assert.equal(shore.held,true);
+assert.equal(capture.mission.counters.length,1);
+fly(capture,16);
+assert.equal(shore.held,false,'A surviving counterattack takes the site back');
+assert.equal(capture.mission.counters.length,1);
+capture.hit(capture.mission.counters[0],200);
+for(const unit of shore.defenders) capture.hit(unit,200);
+fly(capture,6);
+assert.equal(shore.held,true);
+assert.equal(relay.held,true);
+assert.equal(capture.mission.counters.length,0);
+for(const unit of north.defenders) capture.hit(unit,200);
+fly(capture,6);
+assert.equal(north.held,true);
+assert.equal(shore.captures,2);
+assert.equal(north.captures,1);
+assert.equal(capture.mission.sitesLost,1);
+assert.equal(capture.mission.won,false,'North Battery must survive the final counterattack');
+assert.equal(capture.mission.counters.length,2);
+fly(capture,20);
+assert.equal(north.held,false);
+assert.equal(capture.mission.sitesLost,2);
+assert.equal(north.defenders.length,1);
+assert.equal(capture.enemies.filter(unit=>unit.hp>0 && unit.pos[0]===north.pos[0] && unit.pos[2]===north.pos[2]).length,1);
+for (const unit of north.defenders) capture.hit(unit,200);
+fly(capture,6);
+assert.equal(capture.mission.counters.length,0);
+assert.equal(north.captures,2);
+fly(capture,.1);
+assert.equal(capture.mission.won,true);
+assert.equal(capture.over,'Kestrel Island secured');
+capture.reset();
+assert.equal(capture.mission,null);
+assert.equal(capture.over,'');
+console.log('PASS linked site capture, enemy recapture, counter interception, victory and return to sortie');
+
+const battle=solo('rafale');
+battle.startFront();
+assert.equal(battle.surface,frontSurface);
+assert.equal(battle.front.points.length,7);
+assert.ok(battle.front.push.raiders.some(unit=>unit.type==='tank'));
+assert.ok(battle.front.push.convoy.some(unit=>unit.type==='infantry'));
+assert.ok(frontSurface(2050,sectorZ(2))>70);
+assert.ok(frontSurface(field.left-370,sectorZ(2))<54);
+const advanceFront=(seconds,g=battle)=>{
+  for(let i=0;i<Math.round(seconds/STEP) && !g.over;i++){
+    g.time+=STEP;
+    updateFront(g,STEP);
+  }
+};
+const clearPush=()=>{
+  for(const unit of battle.front.push.defense)battle.hit(unit,300);
+};
+advanceFront(9);
+assert.equal(battle.front.line,middleSector-1,'Intact defenders hold the center');
+clearPush();
+advanceFront(9);
+assert.equal(battle.front.line,middleSector);
+assert.equal(battle.front.neutral,false);
+advanceFront(36);
+assert.equal(battle.front.line,middleSector-1,'Unintercepted rovers move the front backward');
+assert.equal(battle.front.losses,1);
+for(const unit of battle.front.push.raiders) battle.hit(unit,300);
+clearPush();
+for(const unit of battle.front.push.convoy)unit.hp=0;
+advanceFront(9);
+assert.equal(battle.front.line,middleSector-1,'A destroyed convoy cannot capture');
+advanceFront(9);
+assert.equal(battle.front.line,middleSector,'Relief carriers replace the lost convoy');
+for(let expected=middleSector+1;expected<sectorNames.length;expected++){
+  clearPush();
+  advanceFront(9);
+  assert.equal(battle.front.line,expected);
+}
+assert.equal(battle.front.won,true);
+assert.equal(battle.over,'Cinder HQ captured');
+
+const losing=solo('tejas');
+losing.startFront();
+advanceFront(105,losing);
+assert.equal(losing.over,'Harbor HQ lost');
+losing.reset();
+assert.equal(losing.front,null);
+assert.equal(losing.surface,surface);
+console.log('PASS rectangular terrain, blocked capture, retreat, convoy recovery, both HQ outcomes and mode reset');

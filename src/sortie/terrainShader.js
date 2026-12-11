@@ -1,9 +1,10 @@
+import {centerLine,field,fieldCenter,sectorZ} from './frontMap.js';
 import {ALPINE_RELIEF} from './world.js';
 // Camera projection is shared with the Canvas flight instruments.
 const camera = `
 uniform vec3 eye, forward, right, up;
 uniform vec2 span;
-uniform float time;
+uniform float time, frontLine;
 uniform sampler2D map;
 const vec3 sun = vec3(-.52,.26,-.814);
 const float water = 53.2;
@@ -132,6 +133,11 @@ void main(){
     float breakers=pow(max(0.,sin(depth*2.3+time*1.8+b*.71)),8.);
     float foam=max(lip,shore*breakers*.72)*smoothstep(-.72,.77,b+.55*rip);
     foam=max(foam,1.-smoothstep(.45,1.1,depth));
+    // Incoming shoal crests fragment along the bank, then leave a darker wash.
+    float wave=fract(depth*.105-time*.24+currents*.48+.065*b);
+    float shoal=shore*smoothstep(.25,.64,currents+.15*a);
+    c=mix(c,vec3(.06,.46,.51),shoal*smoothstep(.08,.28,wave)*(1.-smoothstep(.3,.55,wave))*.42);
+    foam=max(foam,shoal*(1.-smoothstep(.035,.115,wave)));
     c=mix(c,vec3(.82,.98,.89),foam*.88);
     // Wavy, broken silver caps rather than a repeating grid of squares.
     float streak=sin(p.y*.49+p.x*.094+time*2.1+1.32*a);
@@ -139,6 +145,11 @@ void main(){
     c+=vec3(.40,.47,.41)*whitecap*(1.-smoothstep(130.,540.,distanceToEye));
     float crest=smoothstep(.86,.98,.55*rip+.45*b)*smoothstep(.42,.65,currents);
     c+=vec3(.20,.29,.26)*crest*exp(-distanceToEye*.002);
+    // World-aligned, grouped glints read against each depth band without
+    // spraying screen-space noise over the water as the camera turns.
+    float fleck=sin(dot(p,vec2(.27,-.095))+a*.68-time*2.9);
+    float glimmer=step(.89,fleck)*step(.67,currents+.28*b);
+    c+=vec3(.23,.32,.31)*glimmer*(1.-smoothstep(280.,760.,distanceToEye));
   } else {
     vec3 n=normalize(vec3(heightAt(p-vec2(8.,0.))-heightAt(p+vec2(8.,0.)),16.,
       heightAt(p-vec2(0.,8.))-heightAt(p+vec2(0.,8.))));
@@ -147,6 +158,13 @@ void main(){
     vec3 field=mix(vec3(.29,.47,.32),vec3(.69,.65,.36),detail);
     vec3 grove=mix(vec3(.10,.31,.26),vec3(.69,.40,.20),smoothstep(.46,.76,vegetation+detail*.18));
     c=mix(field,grove,smoothstep(.38,.60,vegetation+detail*.16));
+    // Group the crowns into a single mass at distance. At low altitude the
+    // up-sun shoulders and violet understory resolve on the island itself.
+    float crowns=texture(map,floor(p/2.)/56.).g;
+    float groveCover=smoothstep(.54,.67,vegetation+detail*.16)*(1.-smoothstep(350.,980.,distanceToEye));
+    float canopyLight=texture(map,(floor(p/2.)+sun.xz*1.8)/56.).g;
+    c*=1.-.23*groveCover*(1.-smoothstep(.34,.52,crowns));
+    c+=vec3(.18,.12,.045)*groveCover*smoothstep(.05,.19,crowns-canopyLight);
     c=mix(vec3(.93,.78,.53),c,smoothstep(57.,65.,h+3.*detail));
     float rock=max(smoothstep(100.,136.,h),1.-smoothstep(.53,.82,n.y));
     c=mix(c,vec3(.43,.39,.45)+detail*.105,rock*.84);
@@ -166,7 +184,36 @@ void main(){
     float fracture=abs(sin(h*.47+seam*9.+p.y*.036));
     c*=1.-.15*(1.-smoothstep(.04,.3,fracture))*mountain*(1.-grass)*exp(-distanceToEye*.0015);
   }
-  c*=1.-.115*smoothstep(.51,.7,cloudDensity(p+sun.xz*(680.-world.y)/sun.y));
+  if(frontLine>0. && h>water && p.x>${field.left.toFixed(1)} && p.x<${field.right.toFixed(1)} && p.y>${field.north.toFixed(1)} && p.y<${field.south.toFixed(1)}){
+    const float middle=${centerLine.toFixed(1)};
+    const float axis=${fieldCenter.toFixed(1)};
+    float road=abs(p.x-axis-sin((p.y-middle)*.007)*92.);
+    float shoulder=1.-smoothstep(16.,25.,road);
+    c=mix(c,vec3(.46,.39,.29),shoulder*.84);
+    float runway=abs(p.x-axis);
+    float endZone=abs(p.y-middle);
+    float paved=(1.-smoothstep(31.,41.,runway))*smoothstep(1160.,1178.,endZone)*(1.-smoothstep(1430.,1452.,endZone));
+    c=mix(c,vec3(.27,.32,.37),paved*.9);
+    float runwayMark=paved*(1.-smoothstep(1.,3.5,runway))*step(.42,fract(p.y/39.));
+    c=mix(c,vec3(.89,.87,.71),runwayMark);
+    float track=abs(p.y-${sectorZ(4).toFixed(1)}+sin((p.x-2000.)*.004)*16.);
+    float rails=(1.-smoothstep(1.5,3.25,abs(track-5.)))*smoothstep(1560.,1600.,p.x)*(1.-smoothstep(2510.,2540.,p.x));
+    float ties=(1.-smoothstep(7.,10.,track))*step(.48,fract(p.x/12.));
+    c=mix(c,vec3(.27,.23,.22),ties*.66);
+    c=mix(c,vec3(.66,.64,.53),rails*.83);
+    float canalZ=${sectorZ(2).toFixed(1)}-62.+sin((p.x-axis)*.006)*27.;
+    float trench=abs(p.y-canalZ);
+    float bank=(1.-smoothstep(22.,31.,trench))*smoothstep(35.,60.,road);
+    c=mix(c,vec3(.51,.43,.29),bank*.76);
+    float waterway=(1.-smoothstep(14.,21.,trench))*smoothstep(35.,56.,road);
+    float ripple=.025*floor((sin(p.x*.17+time*2.6+p.y*.06)*.5+.5)*4.);
+    c=mix(c,vec3(.095,.33,.37)+ripple,waterway*.94);
+    float center=(1.-smoothstep(4.,9.,abs(p.y-middle)))*step(.30,fract(p.x/70.));
+    c=mix(c,vec3(.95,.92,.72),center*.78);
+    float front=(1.-smoothstep(7.,17.,abs(p.y-frontLine)))*step(.18,fract(p.x/54.));
+    c=mix(c,mix(vec3(.97,.49,.27),vec3(.36,.96,.8),step(frontLine,p.y)),front*.88);
+  }
+  c*=1.-.17*smoothstep(.51,.7,cloudDensity(p+sun.xz*(680.-world.y)/sun.y));
   c=mix(c,haze(ray),1.-exp(-distanceToEye*.00035));
   color=vec4(grade(c),1.);
 }`;

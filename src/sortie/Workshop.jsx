@@ -71,6 +71,7 @@ export function Workshop({settings,options,change,bindings,rebind,back}) {
           </select>
         </label>
         <label><input type="checkbox" checked={options.invert} onChange={e=>change({invert:e.target.checked})}/> Invert pitch</label>
+        <label><input type="checkbox" checked={options.mouseFlight} onChange={e=>change({mouseFlight:e.target.checked})}/> Mouse flight</label>
         <label><input type="checkbox" checked={options.motion} onChange={e=>change({motion:e.target.checked})}/> Camera motion</label>
         <label><input type="checkbox" checked={options.pixels} onChange={e=>change({pixels:e.target.checked})}/> Pixel terrain</label>
       </div>

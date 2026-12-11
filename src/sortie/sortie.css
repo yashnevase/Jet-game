@@ -237,3 +237,34 @@
   .launch-actions button {font-size:14px;padding-inline:4px}
   .launch-keys {display:none}
 }
+
+.capture-briefing {width:min(670px,100%);max-height:calc(100dvh - 28px);overflow:auto;touch-action:pan-y}
+.capture-briefing-grid {display:grid;grid-template-columns:minmax(100px,204px) minmax(0,1fr);gap:clamp(12px,3vw,26px);align-items:start}
+.capture-chart {width:100%;height:auto;image-rendering:pixelated;border:1px solid #a7d1c976}
+.capture-briefing ol {margin:0;padding-left:20px}
+.capture-briefing li {padding:0 0 10px 3px}
+.capture-briefing li::marker {color:var(--accent);font:700 13px monospace}
+.capture-briefing li span {display:block;color:#d1dfde;font-size:14px;line-height:1.35}
+@media (max-width:360px) {
+  .capture-briefing-grid {grid-template-columns:1fr}
+  .capture-chart {max-width:148px}
+}
+
+.online-lobby {width:min(720px,100%);max-height:calc(100dvh - 24px);overflow:auto;touch-action:pan-y}
+.online-bay {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.online-field {display:grid;gap:5px;margin:6px 0 12px;font-size:13px}
+.online-field input,.online-field select {width:100%;min-width:0;padding:9px;color:#fff5df;background:#203746;border:1px solid #738896;font:inherit;box-sizing:border-box}
+.online-lan-hint {color:#bfcbcf;font-size:12px;line-height:1.35}
+.online-code {display:flex;align-items:center;justify-content:space-between;gap:7px;font-family:monospace;letter-spacing:.12em;color:#ffce98}
+.online-roster {width:100%;text-align:left;font-size:12px;border-collapse:collapse}
+.online-roster td,.online-roster th {padding:4px 5px 4px 0;border-bottom:1px solid #718b8e55}
+.online-lobby button:disabled {opacity:.45}
+@media (max-width:480px) {
+  .online-bay {grid-template-columns:1fr;gap:7px}
+  .online-bay .hangar-preview {height:90px}
+}
+
+.mission-debrief {max-height:calc(100dvh - 28px);overflow:auto;touch-action:pan-y}
+.debrief-sectors {list-style:none;padding:0;margin:15px 0;color:#f0d5bc;font-size:13px}
+.debrief-sectors li {display:flex;justify-content:space-between;gap:10px;padding:5px 8px;border-left:2px solid #bf815e;background:#553e3890;margin-bottom:3px}
+.debrief-sectors li[data-held=true] {color:#d2f4e5;border-left-color:#87d9b7;background:#254b48aa}

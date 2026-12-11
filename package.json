@@ -7,12 +7,15 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "test": "node scripts/sim-test.mjs && node scripts/render-test.mjs && node scripts/sortie-test.mjs"
+    "test": "node scripts/sim-test.mjs && node scripts/render-test.mjs && node scripts/sortie-test.mjs",
+    "start": "node server/index.js",
+    "test:online": "node scripts/online-test.mjs"
   },
   "dependencies": {
     "pixelfx": "github:patch-gg/pixelfx",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",

@@ -142,7 +142,8 @@ class SoundEngine {
     src.connect(f);
     f.connect(g);
     g.connect(bus || this.master);
-    src.start(t, Math.random() * 1.5);
+    // Long blast tails must fit even when the randomly selected start is late.
+    src.start(t, Math.random() * Math.max(0, this.noise.duration - dur - .02));
     src.stop(t + dur + 0.02);
     this._voice(dur + delay);
   }
@@ -214,13 +215,19 @@ class SoundEngine {
     this.burst({type:'highpass',f0:3200,f1:1500,dur:.36,gain:.08,delay:.09});
   }
 
+  flareBreak() {
+    if (!this.live || !this.rate('flareBreak', 380)) return;
+    this.tone({type:'triangle',f0:1330,f1:1100,dur:.07,gain:.15});
+    this.tone({type:'sine',f0:760,f1:610,dur:.14,gain:.13,delay:.08});
+  }
+
   missileLaunch() {
     if (!this.live) return;
     // pneumatic ejector clunk, then motor ignition and a long whoosh
-    this.tone({ type: 'sine', f0: 170, f1: 55, dur: 0.16, gain: 0.34 });
-    this.burst({ type: 'bandpass', f0: 500, f1: 2800, q: 0.8, dur: 0.55, gain: 0.34, delay: 0.1, attack: 0.08 });
-    this.burst({ type: 'lowpass', f0: 1800, f1: 200, dur: 0.8, gain: 0.2, delay: 0.1, attack: 0.05 });
-    this.tone({ type: 'sawtooth', f0: 110, f1: 260, dur: 0.45, gain: 0.07, delay: 0.1, attack: 0.08 });
+    this.tone({ type: 'triangle', f0: 290, f1: 61, dur: .085, gain: .36 });
+    this.burst({ type: 'bandpass', f0: 1250, f1: 3300, q: .85, dur: .14, gain: .39, delay: .035, attack: .009 });
+    this.burst({ type: 'lowpass', f0: 3800, f1: 280, dur: .69, gain: .3, delay: .09, attack: .018 });
+    this.tone({ type: 'triangle', f0: 410, f1: 115, dur: .49, gain: .1, delay: .09, attack: .018 });
   }
 
   enemyFire(heavy, distance) {
@@ -262,9 +269,11 @@ class SoundEngine {
     const dur = 0.35 + size * 0.28;
     this.tone({ type: 'sine', f0: 95 / Math.pow(size, 0.25), f1: 22, dur, gain: k * 0.95, attack: 0.004 }); // sub boom
     this.tone({ type: 'sawtooth', f0: 180, f1: 30, dur: dur * 0.7, gain: k * 0.28 });
-    this.burst({ type: 'lowpass', f0: 2600, f1: 160, q: 0.6, dur: dur * 1.25, gain: k * 0.75, attack: 0.003 }); // body
-    this.burst({ type: 'highpass', f0: 5000, dur: 0.025, gain: k * 0.3 }); // initial crack
-    const pops = Math.round(2 + size * 2);
+    // At a distance the brief snap recedes before the rolling bass and debris.
+    this.burst({ type: 'lowpass', f0: 620 + 2300 * fall, f1: 160, q: .6, dur: dur * 1.25, gain: k * .75, attack: .003 });
+    this.burst({ type: 'bandpass', f0: 1700 + 3100 * fall, f1: 650, dur: .045, gain: k * fall * .36 });
+    if (size > 1) this.burst({type:'lowpass',f0:690,f1:95,q:.7,dur:dur*.72,gain:k*.36,delay:.12,attack:.035});
+    const pops = Math.min(6, Math.round(1 + size * 2));
     for (let i = 0; i < pops; i++) {
       this.burst({ type: 'bandpass', f0: rand(900, 3200), q: 1.4, dur: rand(0.02, 0.05), gain: k * rand(0.12, 0.26), delay: rand(0.06, 0.2 + size * 0.14) }); // crackle
     }

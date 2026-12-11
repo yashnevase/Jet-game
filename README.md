@@ -3,6 +3,22 @@
 Run `npm install` and `npm run dev` from this folder to play the **3D Island Sortie**.
 Choose **Modifications** for a rotating preview of each aircraft and its loadout. **Scramble Flight** starts the 3D game. The original side-view game is preserved in the project with its menu button commented out.
 
+## Online Deathmatch
+
+Choose **Online Deathmatch**, pick an aircraft, and create a private room. Share its invite link or six-character room code. The host starts when at least two pilots have joined. Each room supports up to six pilots. The first to 10 kills wins, or the highest kill count at four minutes. Fewer deaths break a score tie.
+
+The room works from the development server on a reachable address. To host the production build:
+
+```sh
+npm install
+npm run build
+npm start
+```
+
+Open port 8080 on the host or set `PORT` before launching. Players on the same network use the host machine’s LAN address. Players elsewhere need a publicly reachable host. For a public deployment, build the repository’s Dockerfile on a Node-capable host with port 8080 and health check path `/healthz`. Use one instance because room state lives in memory. Serve the built app and the `/online` WebSocket from the same HTTPS origin. Configure the reverse proxy to forward WebSocket upgrades and preserve the public Host header. Rooms are kept in server memory and disappear when the last pilot leaves. After an interruption or page refresh, a pilot has an 18-second grace period to reclaim the same seat. The round keeps running.
+
+`npm run test:online` checks the simulator and starts two local WebSocket clients. The normal offline tests remain available with `npm test`.
+
 | Island Sortie controls | Keyboard |
 |---|---|
 | Turn | A / D or Left / Right |
@@ -17,16 +33,22 @@ Choose **Modifications** for a rotating preview of each aircraft and its loadout
 | Chase / cockpit camera | V |
 | Pause / sound | Esc or P / N |
 
+Enable **Mouse flight** in Settings to steer with the pointer. Move away from screen center to turn or pitch. Left click fires the cannon, right click launches a missile, and middle click drops bombs. Keyboard, controller and touch controls remain available.
+
+Choose **Frontline** for Breakwater, a rectangular seven-sector tug-of-war. The cream stripe marks the original center. The colored line and tactical map follow ownership. Clear the next strip so your convoy can raise its flag, and intercept the CPU armor and infantry before they overrun the friendly post behind you. Capture Cinder HQ to win. Losing Harbor HQ ends the battle. Fly near the forward friendly flag for faster repairs.
+
+Choose **Area Capture** for the single-player Open the Channel mission on Kestrel Island. The briefing chart shows the route and the debrief records sites lost. Clear three linked defenses, let friendly rovers raise the flags, and intercept the enemy rovers before they retake a captured site. Hold all three sites and stop the active counterattacks to win.
+
 Settings saves keyboard bindings on this device. A standard controller uses the left stick for steering, A for cannon, B for flares, X for missiles, Y for bombs, bumpers for rolls, LT for braking, RT for boost, View for camera and Start for pause. Use the D-pad and A in menus.
 
-Speed displays use km/h. In level flight the Su-34 cruises at about 847 km/h and reaches about 1,693 km/h under boost. Aircraft traits are arcade balancing choices. Rafale favors boosted turns and faster flare reload, Tejas acceleration and tight turns, and F-35 speed and target acquisition. Large explosions progress into smoke over 2.6 seconds.
+Speed displays use km/h. In level flight the Su-34 cruises at about 968 km/h and reaches about 1,780 km/h under boost. Bombs and missiles have unlimited reserves. The Su-34 releases bomb pairs, the Rafale restores 8 hull on a successful decoy, the Tejas gains thrust on a boosted roll, and the F-35 briefly holds a track as the nose swings away. Aircraft traits are arcade balancing choices. Rafale favors boosted turns and faster flare reload, Tejas acceleration and tight turns, and F-35 speed and target acquisition. Large explosions progress into smoke over 2.6 seconds.
 
 Landscape touch controls put steering under the left thumb and flight actions on the right. Hull repair begins automatically 0.75 seconds after the last hit, including while firing or boosting. Repair restores 14 hull points per second in cruise and 7 at full boost. Standard gamepad triggers provide proportional thrust and braking. Keep a target near the sight until
 the HUD shows **LOCKED**, then fire a guided missile. Watch the radar and altitude
 on the way out. Radar outposts summon interceptors, helicopters patrol the
 approaches, and cutters and destroyers defend the channels. Armored batteries
 telegraph incoming shells. Secure all defenses at a named site for a score
-bonus and rearm, or keep flying to reach more islands. Survival time and score
+bonus, or keep flying to reach more islands. Survival time and score
 raise the threat level. Low and close kills award bonuses, and rapid kills build
 the combo multiplier.
 

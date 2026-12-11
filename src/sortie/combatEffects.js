@@ -55,19 +55,77 @@ const missileMesh=[
   {tone:2,points:[[0,.22,-1.8],[0,1.25,-3.4],[0,.22,-3]]},
 ];
 
-function drawMissile(view,s,time) {
+const playerMissile=['#f5ebca','#839da7','#30586b'];
+const enemyMissile=['#f9cbb6','#99425d','#553e55'];
+
+function projectileFrame(s) {
   const side=unit(cross(s.dir,Math.abs(s.dir[1])>.95?[1,0,0]:[0,1,0]));
   const up=cross(side,s.dir);
-  const at=([x,y,z])=>add(s.pos,add(scale(side,x),add(scale(up,y),scale(s.dir,z))));
-  const exhaust=view.project(at([0,0,-3]));
-  const end=view.project(at([0,0,-9.5-Math.sin(time*80)*1.2]));
-  if(exhaust && end){
-    const w=clamp(view.focal*.8/exhaust[2],1,4);
-    view.line(exhaust,end,'#f27f3d',w*1.8);
-    view.line(exhaust,end,'#fff2bc',w*.65);
-  }
-  view.mesh(missileMesh,at,['#f2e8c9','#859bae','#454e61']);
+  return ([x,y,z])=>add(s.pos,add(scale(side,x),add(scale(up,y),scale(s.dir,z))));
 }
+
+function drawMissile(view,s,time) {
+  const at=projectileFrame(s);
+  const hostile=s.kind==='seeker';
+  const age=time-s.born;
+  const pulse=Math.sin(Math.floor(age*24)*2.4);
+  const plume=3.5+clamp(age*12,0,1)*(7+pulse*1.8);
+  const exhaust=view.project(at([0,0,-3]));
+  const end=view.project(at([0,0,-3-plume]));
+  if(exhaust && end){
+    const w=clamp(view.focal*.95/exhaust[2],1,5);
+    view.line(exhaust,end,hostile?'#ee5e79':'#6dcddb',w*2.1);
+    view.line(exhaust,view.project(at([0,0,-3-plume*.67])),'#ffeebd',w);
+    // Looking directly down the motor, its silhouette collapses to a point.
+    const x=Math.round(exhaust[0]),y=Math.round(exhaust[1]);
+    view.ctx.fillStyle=hostile?'#ff7691':'#9de6e9';
+    view.ctx.fillRect(x-w,y-1,w*2+1,2);
+    view.ctx.fillStyle='#fff5ce';
+    view.ctx.fillRect(x,y,1,1);
+  }
+  view.mesh(missileMesh,at,hostile?enemyMissile:playerMissile);
+}
+
+// Each tracer has a broad heel and pointed head. Head-on shots keep a bright
+// node when perspective collapses the length, particularly on a small display.
+function drawTracer(view,s,p,age) {
+  const hostile=s.kind==='hostile'||s.kind==='shell';
+  const heavy=s.kind==='shell'||(!hostile && s.damage>=35);
+  const width=clamp(view.focal*(heavy?.85:.48)/p[2],heavy?1.4:.9,heavy?5:3.5);
+  const length=Math.min(heavy?30:20,Math.max(1,(s.speed||400)*age));
+  const tail=view.project(sub(s.pos,scale(s.dir,length)));
+  if(!tail)return;
+  const dx=tail[0]-p[0],dy=tail[1]-p[1],d=Math.hypot(dx,dy);
+  const x=p[0],y=p[1];
+  if(d>2){
+    const nx=-dy/d*width,ny=dx/d*width;
+    const hx=x+dx*.28,hy=y+dy*.28;
+    view.poly([p,[hx+nx,hy+ny],tail,[hx-nx,hy-ny]],hostile?'#ed5670':'#e7ab50');
+    view.line(p,[x+dx*.54,y+dy*.54],hostile?'#ffd6bd':'#ffface',Math.max(1,width*.8));
+  }
+  const size=Math.max(1,Math.round(width*1.4));
+  const c=view.ctx;
+  c.fillStyle=hostile?'#e35a76':'#e6ae5e';
+  c.fillRect(Math.round(x)-size,Math.round(y)-1,size*2+1,2);
+  c.fillStyle=hostile?'#ffd6bd':'#fffad6';
+  c.fillRect(Math.round(x),Math.round(y),size,size);
+}
+
+const bombMesh=[];
+const rings=[[0,3.4],[.76,2],[1.05,.4],[.78,-1.6],[.32,-2.5]].map(
+  ([radius,z])=>Array.from({length:6},(_,i)=>[radius*Math.cos(i*Math.PI/3),radius*Math.sin(i*Math.PI/3),z])
+);
+for(let j=1;j<rings.length;j++){
+  for(let i=0;i<6;i++){
+    const k=(i+1)%6;
+    bombMesh.push({tone:j===2?1:0,points:[rings[j-1][i],rings[j][i],rings[j][k],...(j===1?[]:[rings[j-1][k]])]});
+  }
+}
+for(let i=0;i<4;i++){
+  const x=Math.cos(i*Math.PI/2),y=Math.sin(i*Math.PI/2);
+  bombMesh.push({tone:2,points:[[.7*x,.7*y,-1.2],[1.6*x,1.6*y,-2.7],[1.6*x,1.6*y,-3.2],[.25*x,.25*y,-2.5]]});
+}
+const bombPaint=['#63766a','#e1be73','#414757'];
 
 export function drawCombatEffects(view,g) {
   const c=view.ctx;
@@ -100,16 +158,14 @@ export function drawCombatEffects(view,g) {
   for (const s of g.shots) {
     const p=view.project(s.pos);
     if (!p || p[0]<-80 || p[0]>view.width+80 || p[1]<-80 || p[1]>view.height+80 ||
-        !clearLine(view.eye,s.pos)) continue;
+        !clearLine(view.eye,s.pos,view.groundHeight)) continue;
     const missile=s.kind==='missile'||s.kind==='seeker';
     const shell=s.kind==='shell';
     const bomb=s.kind==='bomb';
-    const hostile=s.kind==='hostile' || shell || s.kind==='seeker';
-    const tail=view.project(sub(s.pos,scale(s.dir,bomb?5:missile?11:shell?21:25)));
-    if(!missile){
-      view.line(p,tail,bomb?'#45434e':hostile?'#ff514c':'#ff9b50',bomb?4:3);
-      view.line(p,tail,bomb?'#e4c08c':hostile?'#ffc5a0':'#fff0bc',1.2);
-    }
+    if(bomb){
+      if(view.focal*6/p[2]>3)view.mesh(bombMesh,projectileFrame(s),bombPaint);
+      else {c.fillStyle='#6f6357';c.fillRect(Math.round(p[0]),Math.round(p[1]),2,2);}
+    }else if(!missile)drawTracer(view,s,p,g.time-s.born);
     if (shell) {
       glow(c,p[0],p[1],clamp(540/p[2],3,9),'#ff7556',.8);
       for (let i=1;i<=5;i++) {
@@ -125,7 +181,13 @@ export function drawCombatEffects(view,g) {
       for(let i=trail.length-1;i>=0;i--){
         const age=(trail.length-i)/12,point=trail[i];
         const q=view.project([point[0]+age*2,point[1]+age*3,point[2]]);
-        if(q && q[2]>4) view.line(prev,q,'rgba(224,211,194,'+(.55*(1-age))+')',clamp(view.focal*(.65+age*2)/q[2],1,7));
+        if(q && prev && q[2]>4) {
+          const w=clamp(view.focal*(.65+age*2)/q[2],1,7);
+          const opacity=.65*(1-age);
+          view.line(prev,q,'rgba(104,106,118,'+opacity+')',w+1);
+          const color=s.kind==='seeker'?'235,181,175':'218,226,211';
+          view.line([prev[0],prev[1]-w*.24],[q[0],q[1]-w*.24],'rgba('+color+','+opacity+')',w*.7);
+        }
         prev=q;
       }
       drawMissile(view,s,g.time);
@@ -134,7 +196,7 @@ export function drawCombatEffects(view,g) {
 
   for (const e of g.effects) {
     const p=view.project(e.pos);
-    if (!p || !clearLine(view.eye,e.pos)) continue;
+    if (!p || !clearLine(view.eye,e.pos,view.groundHeight)) continue;
     const t=g.time-e.start;
     const progress=clamp(t/e.duration,0,1);
     const radius=clamp(view.focal*e.size/p[2],3,110);
@@ -191,16 +253,26 @@ export function drawCombatEffects(view,g) {
 }
 
 export function drawMuzzle(view,g,pose) {
-  const flash=clamp(1-(g.time-g.lastGun)/.064,0,1);
+  const gun=g.loadout.gun;
+  const flash=clamp(1-(g.time-g.lastGun)/(gun==='heavy'?.095:.06),0,1);
   if (!flash || !pose.hp) return;
   const front=direction(pose.yaw,pose.pitch);
   const p=view.project(add(pose.pos,add(scale(front,14),[0,-.65,0])));
   if (!p) return;
   const c=view.ctx;
-  const r=view.cockpit?11:clamp(view.focal*.73/p[2],5,14);
+  const r=(view.cockpit?8:clamp(view.focal*.73/p[2],4,12))*(gun==='heavy'?1.45:1);
   const x=p[0],y=p[1]+(view.cockpit?20:0);
-  glow(c,x,y,r*1.85,'#ff9c53',flash*.8);
+  glow(c,x,y,r*1.85,'#ff9c53',flash*.52);
   c.globalAlpha=flash;
-  view.poly([[x-r,y],[x-2,y-2],[x,y-r],[x+2,y-2],[x+r,y],[x+2,y+2],[x,y+r],[x-2,y+2]],'#fff3bf');
+  const phase=Math.floor(g.lastGun*43)%7;
+  const prongs=gun==='spread'?5:3;
+  for(let i=0;i<prongs;i++){
+    const a=phase+i*Math.PI*2/prongs,dx=Math.cos(a),dy=Math.sin(a);
+    const span=r*(.65+flash*.55);
+    view.poly([[x-dy*2,y+dx*2],[x+dx*span,y+dy*span],[x+dy*2,y-dx*2]],'#ffad5c');
+  }
+  const core=Math.max(2,Math.round(r*.48*flash));
+  c.fillStyle='#fff5c9';
+  c.fillRect(Math.round(x-core/2),Math.round(y-core/2),core,core);
   c.globalAlpha=1;
 }

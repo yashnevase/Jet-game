@@ -104,8 +104,7 @@ export function terrainTexture() {
   return map;
 }
 
-export function surface(x, z) {
-  const data = terrainTexture();
+export function surface(x, z, data=terrainTexture()) {
   const u = x/TILE*SIZE-.5, v = z/TILE*SIZE-.5;
   const i = Math.floor(u), j = Math.floor(v);
   const h = (a,b) => {
@@ -116,12 +115,12 @@ export function surface(x, z) {
   return Math.max(WATER,value);
 }
 
-export function clearLine(from, to) {
+export function clearLine(from, to, height=surface) {
   const ray = sub(to, from);
   const steps = Math.min(80, Math.ceil(length(ray)/24));
   for (let i = 1; i < steps; i++) {
     const [x,y,z] = add(from,scale(ray,i/steps));
-    if (y < surface(x,z)) return false;
+    if (y < height(x,z)) return false;
   }
   return true;
 }

@@ -21,7 +21,7 @@ function makeProgram(gl,vertex,fragment) {
     gl.attachShader(program,fs);
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    const uniforms=Object.fromEntries(['eye','forward','right','up','span','time','map']
+    const uniforms=Object.fromEntries(['eye','forward','right','up','span','time','map','frontLine']
       .map(name=>[name,gl.getUniformLocation(program,name)]));
     return { program, uniforms };
   } catch (err) {
@@ -82,6 +82,12 @@ export class TerrainRenderer {
     }
   }
 
+  setMap(data) {
+    const gl=this.gl;
+    gl.bindTexture(gl.TEXTURE_2D,this.texture);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,SIZE,SIZE,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  }
+
   use(pass,view,time) {
     const gl=this.gl,u=pass.uniforms;
     gl.useProgram(pass.program);
@@ -91,6 +97,7 @@ export class TerrainRenderer {
     gl.uniform3fv(u.up,view.up);
     gl.uniform2f(u.span,view.fov*view.width/view.height,view.fov);
     gl.uniform1f(u.time,time);
+    gl.uniform1f(u.frontLine,view.frontLine??0);
     gl.uniform1i(u.map,0);
   }
 
