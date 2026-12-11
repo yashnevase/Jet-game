@@ -62,7 +62,7 @@ export function drawCockpit(view,g,alt) {
   const locked=g.lockTime>=LOCK_DELAY;
   c.fillStyle=g.groundWarning?'#ff8962':locked?'#fcdf8d':'#a4c5bf';
   c.fillText(g.groundWarning?'PULL UP':locked?'LOCKED':'WEAPONS LIVE',500,584);
-  dial(c,334,572,31,'SPD',Math.round(p.speed),p.speed/TOP_SPEED);
+  dial(c,334,572,31,'KM/H',Math.round(p.speed*3.6),p.speed/TOP_SPEED);
   dial(c,666,572,31,'ALT',alt,alt/350);
   for(const [x,level,color] of [[380,p.hp/100,'#95ddae'],[609,p.boost,'#ffc472']]){
     c.fillStyle='#0c1720';c.fillRect(x-2,545,12,47);

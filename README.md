@@ -19,6 +19,8 @@ Choose **Modifications** for a rotating preview of each aircraft and its loadout
 
 Settings saves keyboard bindings on this device. A standard controller uses the left stick for steering, A for cannon, B for flares, X for missiles, Y for bombs, bumpers for rolls, LT for braking, RT for boost, View for camera and Start for pause. Use the D-pad and A in menus.
 
+Speed displays use km/h. In level flight the Su-34 cruises at about 847 km/h and reaches about 1,693 km/h under boost. Aircraft traits are arcade balancing choices. Rafale favors boosted turns and faster flare reload, Tejas acceleration and tight turns, and F-35 speed and target acquisition. Large explosions progress into smoke over 2.6 seconds.
+
 Landscape touch controls put steering under the left thumb and flight actions on the right. Hull repair begins automatically 0.75 seconds after the last hit, including while firing or boosting. Repair restores 14 hull points per second in cruise and 7 at full boost. Standard gamepad triggers provide proportional thrust and braking. Keep a target near the sight until
 the HUD shows **LOCKED**, then fire a guided missile. Watch the radar and altitude
 on the way out. Radar outposts summon interceptors, helicopters patrol the
