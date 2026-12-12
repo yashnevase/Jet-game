@@ -12,7 +12,8 @@ const pilotName=value=>typeof value==='string'?value.trim().replace(/[^\p{L}\p{N
 const REJOIN_MS=18000;
 const isOpen=ws=>ws.readyState===WebSocket.OPEN;
 
-export function attachDeathmatch(httpServer) {
+export function attachDeathmatch(httpServer, {allowedOrigins=[]}={}) {
+  const origins=new Set(allowedOrigins);
   const sockets=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false});
   const rooms=new Map();
   const send=(ws,data)=>{if(isOpen(ws))ws.send(JSON.stringify(data));};
@@ -39,9 +40,12 @@ export function attachDeathmatch(httpServer) {
 
   function upgrade(request, socket, head) {
     if (request.url!=='/online') return;
-    let sameOrigin=false;
-    try {sameOrigin=new URL(request.headers.origin).host===request.headers.host;} catch {}
-    if (!sameOrigin || sockets.clients.size>=144) {
+    let permitted=false;
+    try {
+      const origin=new URL(request.headers.origin);
+      permitted=origin.host===request.headers.host || origins.has(origin.origin);
+    } catch {}
+    if (!permitted || sockets.clients.size>=144) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }

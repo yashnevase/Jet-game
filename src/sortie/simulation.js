@@ -1,12 +1,12 @@
 import {startFront, updateFront} from './frontline.js';
 import {field, fieldCenter, centerLine} from './frontMap.js';
-import { startCapture, updateCapture } from './capture.js';
 import {aircraft,defaults} from './options.js';
 import { audio } from '../game/audio.js';
 import { COMBAT, ORDNANCE } from '../game/constants.js';
 import { add, angle, clamp, clearLine, direction, dot, flightBasis, length, mix, nearbySites, scale, sub, surface, unit, WATER } from './world.js';
 
 export const TYPES = {
+  bunker: { name: 'FORTIFIED BUNKER', hp: 124, radius: 24, value: 320 },
   infantry: { name: 'INFANTRY SQUAD', hp: 38, radius: 14, value: 120 },
   tank: { name: 'ARMORED COLUMN', hp: 110, radius: 15, value: 280 },
   rover: { name: 'COUNTERATTACK', hp: 56, radius: 13, value: 180 },
@@ -53,7 +53,6 @@ export class Sortie {
   }
 
   reset() {
-    this.mission = null;
     this.front = null;
     this.surface = surface;
     this.time = 0;
@@ -115,7 +114,6 @@ export class Sortie {
 
   startFront() { startFront(this); }
 
-  startCapture() { startCapture(this); }
 
   random() {
     this.rng=(Math.imul(this.rng,1664525)+1013904223)>>>0;
@@ -132,7 +130,7 @@ export class Sortie {
   }
 
   refreshSites() {
-    if (this.mission || this.front || this.time<this.nextSiteCheck) return;
+    if (this.front || this.time<this.nextSiteCheck) return;
     this.nextSiteCheck=this.time+.85;
     const close=nearbySites(this.p.pos,1330).sort((a,b)=>
       Math.hypot(a.x-this.p.pos[0],a.z-this.p.pos[2])-Math.hypot(b.x-this.p.pos[0],b.z-this.p.pos[2]));
@@ -175,12 +173,11 @@ export class Sortie {
     this.repairing=this.p.hp<100 && this.time-this.lastDamage>=REPAIR_DELAY;
     if(this.repairing)this.p.hp=Math.min(100,this.p.hp+dt*(14-7*this.p.boost+(nearPad?20:0))*(this.stats.repair??1));
     this.updateFlares(dt,input);
-    this.director();
+    if(!this.front)this.director();
     this.enemies.forEach(enemy => this.updateEnemy(enemy,dt));
     this.updateShots(dt);
-    if (this.mission && !this.over) updateCapture(this,dt);
     if (this.front && !this.over) updateFront(this,dt);
-    this.enemies = this.enemies.filter(e=>e.hp>0 && ((this.mission || this.front) && !isAir(e.type) ? true : e.site?this.sites.has(e.site):length(sub(e.pos,this.p.pos))<2250));
+    this.enemies = this.enemies.filter(e=>e.hp>0 && (this.front && !isAir(e.type) ? true : e.site?this.sites.has(e.site):length(sub(e.pos,this.p.pos))<2250));
     this.incoming=this.enemies.some(e=>e.warningAt!==null) ||
       this.shots.some(s=>(s.kind==='seeker' && !s.diverted) || (s.kind==='shell' && length(sub(s.pos,this.p.pos))<285));
     this.effects = this.effects.filter(e => this.time-e.start < e.duration);
@@ -241,7 +238,7 @@ export class Sortie {
     const climb=Math.sin(p.pitch);
     const thinAir=clamp((p.pos[1]-440)/450,0,1)*Math.max(0,climb);
     const response=(input.boost||input.brake?3.8:2.2)*(this.stats.acceleration??1);
-    p.speed=toward(p.speed,clamp(this.stats.speed*(CRUISE_SPEED+BOOST_SPEED*p.boost)+(this.time<this.rollKickUntil && input.boost && !input.brake?this.stats.rollKick:0)-climb*65-thinAir*78-195*(input.brake||0),74,TOP_SPEED),response,dt);
+    p.speed=toward(p.speed,clamp(this.stats.speed*(CRUISE_SPEED+BOOST_SPEED*p.boost)*(this.front?1.18:1)+(this.time<this.rollKickUntil && input.boost && !input.brake?this.stats.rollKick:0)-climb*65-thinAir*78-195*(input.brake||0),74,this.front?TOP_SPEED*1.16:TOP_SPEED),response,dt);
     p.pos = add(p.pos,scale(direction(p.yaw,p.pitch),p.speed*dt));
     const ground = this.surface(p.pos[0],p.pos[2]);
     if (p.pos[1] < ground+4) {
@@ -341,7 +338,7 @@ export class Sortie {
 
   director() {
     if(this.front && (Math.abs(this.p.pos[0]-fieldCenter)>(field.right-field.left)/2+120 || Math.abs(this.p.pos[2]-centerLine)>(field.south-field.north)/2+90)) return;
-    if (this.time < this.nextWave || (this.mission && Math.hypot(this.p.pos[0]-2060,this.p.pos[2]-1850)>1250)) return;
+    if (this.time < this.nextWave) return;
     this.nextWave = this.time + Math.max(3.2,9.6-this.tier*.59);
     if (this.enemies.length>=MAX_ENEMIES || this.enemies.filter(e=>isAir(e.type)).length>=Math.min(9,2+this.tier)) return;
     const p=this.p;
@@ -359,7 +356,7 @@ export class Sortie {
   }
 
   updateEnemy(e,dt) {
-    if (e.hp<=0 || ['rover','infantry','tank'].includes(e.type)) return;
+    if (e.hp<=0 || e.airSupport || e.fort || ['rover','infantry','tank','bunker'].includes(e.type)) return;
     const p=this.p;
     const delta=sub(p.pos,e.pos);
     const distance=length(delta);

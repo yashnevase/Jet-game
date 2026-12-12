@@ -1,14 +1,13 @@
 import {centerLine,field,fieldCenter,sectorZ} from './frontMap.js';
-import {ALPINE_RELIEF} from './world.js';
 // Camera projection is shared with the Canvas flight instruments.
 const camera = `
 uniform vec3 eye, forward, right, up;
 uniform vec2 span;
-uniform float time, frontLine;
+uniform float time, frontLine, mapSpan, highRelief;
 uniform sampler2D map;
 const vec3 sun = vec3(-.52,.26,-.814);
 const float water = 53.2;
-float heightAt(vec2 p){ vec4 sampleMap=texture(map,p/4096.);return sampleMap.r*140.+sampleMap.a*${ALPINE_RELIEF.toFixed(1)}; }
+float heightAt(vec2 p){ vec4 sampleMap=texture(map,p/mapSpan);return sampleMap.r*140.+sampleMap.a*highRelief; }
 `;
 
 const atmosphere = `
@@ -187,33 +186,59 @@ void main(){
   if(frontLine>0. && h>water && p.x>${field.left.toFixed(1)} && p.x<${field.right.toFixed(1)} && p.y>${field.north.toFixed(1)} && p.y<${field.south.toFixed(1)}){
     const float middle=${centerLine.toFixed(1)};
     const float axis=${fieldCenter.toFixed(1)};
-    float road=abs(p.x-axis-sin((p.y-middle)*.007)*92.);
+    float road=abs(p.x-axis-sin((p.y-middle)*.0011)*230.-sin((p.y-middle)*.0025)*82.);
     float shoulder=1.-smoothstep(16.,25.,road);
-    c=mix(c,vec3(.46,.39,.29),shoulder*.84);
+    float altitude=heightAt(p);
+    float reach=sin(p.y*.0047+sin(p.x*.002)*1.17)*.50+cos(p.x*.0061-p.y*.0013)*.29;
+    float lichen=texture(map,p/1810.+vec2(.29,.41)).b;
+    float gravel=texture(map,p/302.+vec2(.21,.70)).g;
+    float groundTone=floor(clamp(.53+reach*.34+(lichen-.5)*.43,0.,1.)*7.)/6.;
+    vec3 meadow=mix(vec3(.31,.37,.29),vec3(.63,.54,.36),groundTone);
+    float shrub=smoothstep(.59,.76,lichen+groundTone*.12)*smoothstep(.43,.67,gravel);
+    meadow=mix(meadow,vec3(.27,.34,.25),shrub*.58);
+    float screePatch=smoothstep(.51,.72,lichen*.77+gravel*.23);
+    meadow=mix(meadow,vec3(.68,.59,.43),screePatch*.38);
+    meadow+=vec3(.035,.032,.026)*floor(gravel*5.)/4.;
+    c=mix(c,meadow,.86*(1.-smoothstep(112.,165.,altitude)));
+    c=mix(c,vec3(.51,.43,.32),shoulder*.82);
     float runway=abs(p.x-axis);
     float endZone=abs(p.y-middle);
-    float paved=(1.-smoothstep(31.,41.,runway))*smoothstep(1160.,1178.,endZone)*(1.-smoothstep(1430.,1452.,endZone));
+    float paved=(1.-smoothstep(31.,41.,runway))*smoothstep(6860.,6885.,endZone)*(1.-smoothstep(7430.,7470.,endZone));
     c=mix(c,vec3(.27,.32,.37),paved*.9);
     float runwayMark=paved*(1.-smoothstep(1.,3.5,runway))*step(.42,fract(p.y/39.));
     c=mix(c,vec3(.89,.87,.71),runwayMark);
-    float track=abs(p.y-${sectorZ(4).toFixed(1)}+sin((p.x-2000.)*.004)*16.);
-    float rails=(1.-smoothstep(1.5,3.25,abs(track-5.)))*smoothstep(1560.,1600.,p.x)*(1.-smoothstep(2510.,2540.,p.x));
+    float track=abs(p.y-${sectorZ(5).toFixed(1)}+sin((p.x-2000.)*.004)*16.);
+    float rails=(1.-smoothstep(1.5,3.25,abs(track-5.)))*smoothstep(axis-1650.,axis-1500.,p.x)*(1.-smoothstep(axis+1500.,axis+1650.,p.x));
     float ties=(1.-smoothstep(7.,10.,track))*step(.48,fract(p.x/12.));
     c=mix(c,vec3(.27,.23,.22),ties*.66);
     c=mix(c,vec3(.66,.64,.53),rails*.83);
-    float canalZ=${sectorZ(2).toFixed(1)}-62.+sin((p.x-axis)*.006)*27.;
+    float canalZ=${sectorZ(3).toFixed(1)}-62.+sin((p.x-axis)*.006)*27.;
     float trench=abs(p.y-canalZ);
     float bank=(1.-smoothstep(22.,31.,trench))*smoothstep(35.,60.,road);
     c=mix(c,vec3(.51,.43,.29),bank*.76);
     float waterway=(1.-smoothstep(14.,21.,trench))*smoothstep(35.,56.,road);
     float ripple=.025*floor((sin(p.x*.17+time*2.6+p.y*.06)*.5+.5)*4.);
     c=mix(c,vec3(.095,.33,.37)+ripple,waterway*.94);
-    float center=(1.-smoothstep(4.,9.,abs(p.y-middle)))*step(.30,fract(p.x/70.));
+    float center=(1.-smoothstep(5.,13.,abs(p.y-middle)))*step(.30,fract(p.x/82.));
     c=mix(c,vec3(.95,.92,.72),center*.78);
-    float front=(1.-smoothstep(7.,17.,abs(p.y-frontLine)))*step(.18,fract(p.x/54.));
+    vec3 normal=normalize(vec3(heightAt(p-vec2(12.,0.))-heightAt(p+vec2(12.,0.)),24.,
+      heightAt(p-vec2(0.,12.))-heightAt(p+vec2(0.,12.))));
+    float facing=clamp(dot(normal,sun)*1.28+.28,0.,1.);
+    float shale=texture(map,vec2(p.x*.0018+h*.006,p.y*.00083)).b;
+    vec3 scree=mix(vec3(.21,.26,.35),vec3(.63,.54,.43),floor(facing*6.)/6.);
+    scree*=.75+.26*floor(shale*7.)/6.;
+    float fold=1.-smoothstep(.06,.24,abs(sin(p.y*.033+h*.118+shale*4.)));
+    scree*=1.-fold*.24;
+    float alpine=smoothstep(132.,210.,h);
+    float frost=smoothstep(319.,414.,h+37.*shale)*smoothstep(.40,.85,normal.y);
+    vec3 ice=mix(vec3(.49,.66,.78),vec3(.91,.92,.83),facing);
+    c=mix(c,mix(scree,ice,frost),alpine);
+    float terrace=(1.-smoothstep(.04,.25,abs(fract(h*.091+shale*.21)-.5)))*smoothstep(.15,.42,1.-normal.y);
+    c*=1.-terrace*.19*(1.-alpine);
+    float front=(1.-smoothstep(12.,25.,abs(p.y-frontLine)))*step(.18,fract(p.x/54.));
     c=mix(c,mix(vec3(.97,.49,.27),vec3(.36,.96,.8),step(frontLine,p.y)),front*.88);
   }
-  c*=1.-.17*smoothstep(.51,.7,cloudDensity(p+sun.xz*(680.-world.y)/sun.y));
-  c=mix(c,haze(ray),1.-exp(-distanceToEye*.00035));
+  c*=1.-.15*smoothstep(.51,.7,cloudDensity(p+sun.xz*(680.-world.y)/sun.y));
+  c=mix(c,haze(ray),1.-exp(-distanceToEye*(frontLine>0.?.00018:.00035)));
   color=vec4(grade(c),1.);
 }`;

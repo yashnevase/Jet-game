@@ -29,6 +29,6 @@ const server=createServer(async(req,res)=>{
   if(req.method==='HEAD')res.end();
   else createReadStream(path).on('error',()=>res.destroy()).pipe(res);
 });
-attachDeathmatch(server);
+attachDeathmatch(server,{allowedOrigins:(process.env.LOWLINE_ALLOWED_ORIGINS??'').split(',').map(value=>value.trim()).filter(Boolean)});
 const port=Number(process.env.PORT||8080);
 server.listen(port,process.env.LOWLINE_BIND||'0.0.0.0',()=>console.log('LOWLINE listening on port '+server.address().port));

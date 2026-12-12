@@ -302,7 +302,15 @@ const infantryFrames=Array.from({length:8},(_,index)=>{
   return pose;
 });
 
-const models={ rover,carrier, flak:ship(false),destroyer:ship(true),artillery:battery(),radar:radar(),chopper:helicopter(),
+const fieldBunker=[];
+block(fieldBunker,0,-2,0,15,5.3,11,[8,0,5]);
+block(fieldBunker,0,4,0,16.5,1.25,12,[11,2,5]);
+block(fieldBunker,0,5.4,-1,10,.55,8,[8,9,2]);
+block(fieldBunker,0,1.7,11.05,10,.7,.24,[5,5,5]);
+for(const x of [-11,11])block(fieldBunker,x,-.9,12,3.2,2.6,4,[9,8,2]);
+block(fieldBunker,-7,5.75,-5,.2,4.8,.2,[13,4,5]);
+
+const models={ rover,carrier,bunker:fieldBunker, flak:ship(false),destroyer:ship(true),artillery:battery(),radar:radar(),chopper:helicopter(),
   gun:turret(false),heavyGun:turret(true),dish,trees:trees() };
 
 const lodge=[];

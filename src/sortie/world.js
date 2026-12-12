@@ -104,12 +104,12 @@ export function terrainTexture() {
   return map;
 }
 
-export function surface(x, z, data=terrainTexture()) {
-  const u = x/TILE*SIZE-.5, v = z/TILE*SIZE-.5;
+export function surface(x, z, data=terrainTexture(),span=TILE,relief=ALPINE_RELIEF) {
+  const u = x/span*SIZE-.5, v = z/span*SIZE-.5;
   const i = Math.floor(u), j = Math.floor(v);
   const h = (a,b) => {
     const p=4*(wrap(b,SIZE)*SIZE+wrap(a,SIZE));
-    return (data[p]*140+data[p+3]*ALPINE_RELIEF)/255;
+    return (data[p]*140+data[p+3]*relief)/255;
   };
   const value = mix(mix(h(i,j),h(i+1,j),u-i),mix(h(i,j+1),h(i+1,j+1),u-i),v-j);
   return Math.max(WATER,value);

@@ -1,5 +1,6 @@
+import {FRONT_RELIEF,FRONT_SPAN} from './frontMap.js';
 import { groundFragment, groundVertex, skyFragment, skyVertex } from './terrainShader.js';
-import { SIZE, terrainTexture } from './world.js';
+import { ALPINE_RELIEF, SIZE, TILE, terrainTexture } from './world.js';
 
 function compile(gl,type,source) {
   const shader=gl.createShader(type);
@@ -21,7 +22,7 @@ function makeProgram(gl,vertex,fragment) {
     gl.attachShader(program,fs);
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-    const uniforms=Object.fromEntries(['eye','forward','right','up','span','time','map','frontLine']
+    const uniforms=Object.fromEntries(['eye','forward','right','up','span','time','map','frontLine','mapSpan','highRelief']
       .map(name=>[name,gl.getUniformLocation(program,name)]));
     return { program, uniforms };
   } catch (err) {
@@ -98,6 +99,8 @@ export class TerrainRenderer {
     gl.uniform2f(u.span,view.fov*view.width/view.height,view.fov);
     gl.uniform1f(u.time,time);
     gl.uniform1f(u.frontLine,view.frontLine??0);
+    gl.uniform1f(u.mapSpan,view.frontTextureActive?FRONT_SPAN:TILE);
+    gl.uniform1f(u.highRelief,view.frontTextureActive?FRONT_RELIEF:ALPINE_RELIEF);
     gl.uniform1i(u.map,0);
   }
 

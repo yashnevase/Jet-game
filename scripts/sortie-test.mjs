@@ -230,96 +230,60 @@ for(const plane of ['lightning','rafale']){
 }
 console.log('PASS unlimited bomb reserves, paired racks, flare protection, single repair pulse, roll thrust and track memory');
 
-const capture=solo('tejas');
-capture.startCapture();
-const [shore,relay,north]=capture.mission.points;
-for(const unit of relay.defenders) capture.hit(unit,200);
-fly(capture,6);
-assert.equal(relay.held,false,'Linked sites cannot be captured out of order');
-for(const unit of shore.defenders) capture.hit(unit,200);
-fly(capture,6);
-assert.equal(shore.held,true);
-assert.equal(capture.mission.counters.length,1);
-fly(capture,16);
-assert.equal(shore.held,false,'A surviving counterattack takes the site back');
-assert.equal(capture.mission.counters.length,1);
-capture.hit(capture.mission.counters[0],200);
-for(const unit of shore.defenders) capture.hit(unit,200);
-fly(capture,6);
-assert.equal(shore.held,true);
-assert.equal(relay.held,true);
-assert.equal(capture.mission.counters.length,0);
-for(const unit of north.defenders) capture.hit(unit,200);
-fly(capture,6);
-assert.equal(north.held,true);
-assert.equal(shore.captures,2);
-assert.equal(north.captures,1);
-assert.equal(capture.mission.sitesLost,1);
-assert.equal(capture.mission.won,false,'North Battery must survive the final counterattack');
-assert.equal(capture.mission.counters.length,2);
-fly(capture,20);
-assert.equal(north.held,false);
-assert.equal(capture.mission.sitesLost,2);
-assert.equal(north.defenders.length,1);
-assert.equal(capture.enemies.filter(unit=>unit.hp>0 && unit.pos[0]===north.pos[0] && unit.pos[2]===north.pos[2]).length,1);
-for (const unit of north.defenders) capture.hit(unit,200);
-fly(capture,6);
-assert.equal(capture.mission.counters.length,0);
-assert.equal(north.captures,2);
-fly(capture,.1);
-assert.equal(capture.mission.won,true);
-assert.equal(capture.over,'Kestrel Island secured');
-capture.reset();
-assert.equal(capture.mission,null);
-assert.equal(capture.over,'');
-console.log('PASS linked site capture, enemy recapture, counter interception, victory and return to sortie');
-
 const battle=solo('rafale');
 battle.startFront();
+battle.p.pos[1]=1400;
 assert.equal(battle.surface,frontSurface);
-assert.equal(battle.front.points.length,7);
-assert.ok(battle.front.push.raiders.some(unit=>unit.type==='tank'));
-assert.ok(battle.front.push.convoy.some(unit=>unit.type==='infantry'));
-assert.ok(frontSurface(2050,sectorZ(2))>70);
-assert.ok(frontSurface(field.left-370,sectorZ(2))<54);
-const advanceFront=(seconds,g=battle)=>{
-  for(let i=0;i<Math.round(seconds/STEP) && !g.over;i++){
+assert.equal(battle.front.points.length,9);
+assert.ok(field.south-field.north>15000 && field.right-field.left>8000);
+assert.ok(battle.front.points.every(point=>point.sites.length===3));
+assert.ok(battle.front.points.every(point=>point.sites[2].pos[0]-point.sites[0].pos[0]>2000));
+const run=(g,seconds,until=()=>false,between=()=>{})=>{
+  for(let i=0;i<Math.round(seconds/STEP)&&!g.over&&!until();i++){
     g.time+=STEP;
+    between();
     updateFront(g,STEP);
   }
 };
-const clearPush=()=>{
-  for(const unit of battle.front.push.defense)battle.hit(unit,300);
-};
-advanceFront(9);
-assert.equal(battle.front.line,middleSector-1,'Intact defenders hold the center');
-clearPush();
-advanceFront(9);
-assert.equal(battle.front.line,middleSector);
-assert.equal(battle.front.neutral,false);
-advanceFront(36);
-assert.equal(battle.front.line,middleSector-1,'Unintercepted rovers move the front backward');
-assert.equal(battle.front.losses,1);
-for(const unit of battle.front.push.raiders) battle.hit(unit,300);
-clearPush();
-for(const unit of battle.front.push.convoy)unit.hp=0;
-advanceFront(9);
-assert.equal(battle.front.line,middleSector-1,'A destroyed convoy cannot capture');
-advanceFront(9);
-assert.equal(battle.front.line,middleSector,'Relief carriers replace the lost convoy');
-for(let expected=middleSector+1;expected<sectorNames.length;expected++){
-  clearPush();
-  advanceFront(9);
+const clear=units=>units.forEach(unit=>{unit.hp=0;});
+const initial=battle.front.line;
+const state=battle.front.push;
+const friendly=state.convoy[0].pos[2],enemy=state.raiders[0].pos[2];
+run(battle,12);
+assert.ok(state.convoy[0].pos[2]<friendly-200);
+assert.ok(state.raiders[0].pos[2]>enemy+100);
+assert.ok(battle.front.air.some(unit=>unit.friendly&&unit.type==='jet'));
+assert.ok(battle.front.air.some(unit=>!unit.friendly&&unit.type==='chopper'));
+clear(state.attack.sites[0].units);
+clear(state.attack.sites[1].units);
+clear(state.raiders);
+run(battle,22);
+assert.equal(battle.front.line,initial,'One live site still gates the advance');
+clear(state.attack.sites[2].units);
+clear(state.raiders);
+for(let expected=initial+1;expected<sectorNames.length;expected++){
+  clear(battle.front.push.defense);
+  clear(battle.front.push.raiders);
+  run(battle,54,()=>battle.front.line===expected,()=>clear(battle.front.push.raiders));
   assert.equal(battle.front.line,expected);
 }
-assert.equal(battle.front.won,true);
 assert.equal(battle.over,'Cinder HQ captured');
 
 const losing=solo('tejas');
 losing.startFront();
-advanceFront(105,losing);
-assert.equal(losing.over,'Harbor HQ lost');
+losing.p.pos[1]=1500;
+const rear=losing.front.points[0].sites[1].units[0];
+rear.hp=0;
+run(losing,.5);
+assert.equal(losing.front.repair?.target,rear);
+run(losing,50,()=>rear.hp>0);
+assert.ok(rear.hp>0,'A dispatched engineer restores a rear position');
+const start=losing.front.line;
+clear(losing.front.push.home);
+clear(losing.front.push.convoy);
+run(losing,64,()=>losing.front.line<start,()=>clear(losing.front.push.convoy));
+assert.equal(losing.front.line,start-1);
+assert.equal(losing.front.points[start].team,'cinder');
 losing.reset();
-assert.equal(losing.front,null);
 assert.equal(losing.surface,surface);
-console.log('PASS rectangular terrain, blocked capture, retreat, convoy recovery, both HQ outcomes and mode reset');
+console.log('PASS separated defense sites, advance gate, both columns, AI air, engineer recovery, retreat and HQ victory');

@@ -1,3 +1,4 @@
+import { roomSocketUrl } from '../src/online/endpoint.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -6,6 +7,9 @@ import { Deathmatch } from '../server/deathmatch.js';
 import { attachDeathmatch } from '../server/rooms.js';
 import { SCORE_LIMIT } from '../src/online/protocol.js';
 
+assert.throws(()=>roomSocketUrl('https://jet-game-one.vercel.app/'),/needs a multiplayer server/);
+assert.equal(roomSocketUrl('https://jet-game-one.vercel.app/','https://rooms.example.com').href,'wss://rooms.example.com/online');
+assert.throws(()=>roomSocketUrl('https://jet-game-one.vercel.app/','ws://rooms.example.com/online'),/secure/);
 const game=new Deathmatch();
 const a=game.add('a','Harbor','sukhoi');
 const b=game.add('b','Blaze','rafale');
@@ -60,13 +64,14 @@ assert.ok(game.events.some(event=>event[2]==='decoy'&&event[3]===b.id));
 console.log('PASS authority, projectile collision, decoy, respawn, victory and rematch');
 
 const server=createServer();
-const dispose=attachDeathmatch(server);
+const frontend='https://jet-game-one.vercel.app';
+const dispose=attachDeathmatch(server,{allowedOrigins:[frontend]});
 server.listen(0,'127.0.0.1');
 await once(server,'listening');
 const host='127.0.0.1:'+server.address().port;
 const clients=[];
-async function open(){
-  const ws=new WebSocket('ws://'+host+'/online',{origin:'http://'+host});
+async function open(origin='http://'+host){
+  const ws=new WebSocket('ws://'+host+'/online',{origin});
   clients.push(ws);
   const frames=[];
   ws.on('message',raw=>frames.push(JSON.parse(raw)));
@@ -82,7 +87,7 @@ async function waitFor(peer,predicate){
   throw Error('Timed out waiting for room state');
 }
 try{
-  const first=await open(), second=await open();
+  const first=await open(), second=await open(frontend);
   first.send({type:'create',name:'Harbor',plane:'tejas'});
   const hello=await waitFor(first,p=>p.type==='welcome');
   second.send({type:'join',code:hello.code,name:'Blaze',plane:'lightning'});

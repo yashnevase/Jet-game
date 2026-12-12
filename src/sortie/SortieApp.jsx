@@ -1,7 +1,8 @@
+import {roomSocketUrl} from '../online/endpoint.js';
 import {middleSector} from './frontMap.js';
 import {OnlineLobby} from '../online/OnlineLobby.jsx';
 import {OnlineFlight} from '../online/flight.js';
-import {CaptureBriefing} from './CaptureBriefing.jsx';
+import {FrontBriefing} from './FrontBriefing.jsx';
 import {TouchStick} from './TouchStick.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../game/audio.js';
@@ -59,7 +60,6 @@ function FlightGuide({bindings,back,start,paused}){
       <tbody>{rows.map(([label,a,b,pad,touch])=><tr key={a}><td>{label}</td>
         <td>{keyName(bindings[a])}{b && ' / '+keyName(bindings[b])}</td><td>{pad}</td><td>{touch}</td></tr>)}</tbody>
     </table>
-    <p>In Area Capture, clear the linked sites, then stop enemy rovers before they retake a flag. Hold all three sites and defeat the counterattacks to win.</p>
     <p>Enable Mouse flight in Settings. Move away from screen center to steer. Left fires the cannon, right launches a missile, and middle drops bombs. Keyboard steering takes over while held.</p>
     <p>Hull repair starts automatically after 0.75 seconds without a hit. Bombs and missiles have unlimited reserves. Tap for a single release or hold bombs for a ripple. Flares break incoming missile locks.</p>
     <div className="sortie-buttons">
@@ -139,9 +139,8 @@ export function SortieApp() {
     };
     const reset = () => { sim.online=null; sim.loadout={...prefs.current.options};sim.reset(); view.reset(); };
     runtime.current = {
-      start(hints=false,mission=sim.front?'frontline':sim.mission?'capture':'sortie') {
+      start(hints=false,mission=sim.front?'frontline':'sortie') {
         audio.resume(); reset();
-        if(mission==='capture') sim.startCapture();
         if(mission==='frontline') sim.startFront();
         sim.lesson=mission==='sortie' && (hints || !readOptions('guide',{seen:false}).seen) ? 1 : 0;
         setMode('play');
@@ -170,16 +169,22 @@ export function SortieApp() {
         setConnecting(true);
         audio.resume();
         lastRoster='';
-        const url=new URL('/online',location.href);
-        url.protocol=location.protocol==='https:'?'wss:':'ws:';
-        const ws=new WebSocket(url);
+        let ws;
+        try {
+          ws=new WebSocket(roomSocketUrl(location.href,import.meta.env.VITE_MULTIPLAYER_URL?.trim()));
+        } catch(error){
+          setConnecting(false);
+          setOnlineError(error.message);
+          return;
+        }
+        let opened=false;
         socket=ws;
         connectingTimer=setTimeout(()=>{
           if(socket!==ws || net)return;
           ws.close();
           if(!ticket)setOnlineError('Connection timed out.');
         },8000);
-        ws.onopen=()=>{if(socket===ws)ws.send(JSON.stringify(request));};
+        ws.onopen=()=>{opened=true;if(socket===ws)ws.send(JSON.stringify(request));};
         ws.onmessage=event=>{
           if(socket!==ws)return;
           const packet=JSON.parse(event.data);
@@ -232,7 +237,7 @@ export function SortieApp() {
           }else{
             ticket=null;
             saveRoomSession(null);
-            setOnlineError(event.code===4001?'This pilot rejoined in another tab.':'Connection lost. Rejoin with the room code.');
+            setOnlineError(event.code===4001?'This pilot rejoined in another tab.':opened?'Connection lost. Rejoin with the room code.':'Multiplayer server unavailable. Check the configured server and try again.');
           }
         };
       },
@@ -254,7 +259,7 @@ export function SortieApp() {
       const pressed=i=>buttons[i]&&!lastButtons[i];
       const mode=phase.current;
       if(pressed(9) && mode==='play')runtime.current.pause();
-      else if(pressed(1) && ['settings','hangar','guide','briefing','frontBriefing'].includes(mode))runtime.current.back();
+      else if(pressed(1) && ['settings','hangar','guide','frontBriefing'].includes(mode))runtime.current.back();
       else if(pressed(9) && mode==='paused')runtime.current.resume();
       else if(mode==='play' && pressed(8))runtime.current.camera();
       else if(mode!=='play'){
@@ -310,12 +315,12 @@ export function SortieApp() {
           }
           audio.engine(!sim.over,p.speed/TOP_SPEED,.36+.64*p.boost,p.boost,Math.max(0,-Math.sin(p.pitch)));
           if (sim.over) {
-            const record = (sim.mission||sim.front)?bestScore():Math.max(bestScore(),sim.score);
+            const record = sim.front?bestScore():Math.max(bestScore(),sim.score);
             try { localStorage.setItem(BEST_KEY,String(record)); } catch { /* storage is optional */ }
             setBest(record);
-            setResult({ score:sim.score, kills:sim.kills, chain:sim.bestChain, seconds:Math.floor(sim.time), reason:sim.over, capture:!!sim.mission, front:sim.front && {won:sim.front.won,pushes:sim.front.pushes,losses:sim.front.losses}, held:sim.mission?.points.filter(p=>p.held).length, won:sim.mission?.won, sitesLost:sim.mission?.sitesLost,
-              sectorReport:(sim.mission?.points??sim.front?.points)?.map(point=>({
-                name:point.name,held:sim.front?point.index<=sim.front.line:point.held,captures:point.captures,
+            setResult({ score:sim.score, kills:sim.kills, chain:sim.bestChain, seconds:Math.floor(sim.time), reason:sim.over, front:sim.front && {won:sim.front.won,pushes:sim.front.pushes,losses:sim.front.losses},
+              sectorReport:sim.front?.points.map(point=>({
+                name:point.name,held:point.index<=sim.front.line,captures:point.captures,
                 neutral:sim.front?.neutral && point.index===middleSector,
               })),
             });
@@ -437,11 +442,11 @@ export function SortieApp() {
       </>}
       {/* Classic Flight is preserved in App.jsx. */}
       {screen==='menu' && <MainMenu options={options} bindings={bindings} best={best} error={error} muted={muted}
-        online={()=>runtime.current?.open('online')} start={()=>runtime.current?.start(false,'sortie')} capture={()=>runtime.current?.open('briefing')} frontline={()=>runtime.current?.open('frontBriefing')} open={mode=>runtime.current?.open(mode)} toggleSound={()=>setMuted(audio.toggleMute())}/>}
+        online={()=>runtime.current?.open('online')} start={()=>runtime.current?.start(false,'sortie')} frontline={()=>runtime.current?.open('frontBriefing')} open={mode=>runtime.current?.open(mode)} toggleSound={()=>setMuted(audio.toggleMute())}/>}
       {screen==='online' && <OnlineLobby room={room} id={pilotId} error={onlineError} connecting={connecting} options={options}
         onConnect={request=>runtime.current?.connectOnline(request)} onPlane={plane=>runtime.current?.onlineSend({type:'plane',plane})}
         onStart={()=>runtime.current?.onlineSend({type:'start'})} onLeave={()=>runtime.current?.leaveOnline()}/>}
-      {['briefing','frontBriefing'].includes(screen) && <CaptureBriefing frontline={screen==='frontBriefing'} start={()=>runtime.current.start(false,screen==='frontBriefing'?'frontline':'capture')} back={()=>runtime.current.back()}/>}
+      {screen==='frontBriefing' && <FrontBriefing start={()=>runtime.current.start(false,'frontline')} back={()=>runtime.current.back()}/>}
       {screen==='guide' && <FlightGuide bindings={bindings} back={()=>runtime.current.back()} paused={origin.current==='paused'} start={()=>runtime.current.start(true,'sortie')}/>}
       {(screen==='settings'||screen==='hangar') && <Workshop settings={screen==='settings'} options={options} change={change} bindings={bindings} rebind={rebind} back={()=>runtime.current.back()}/>}
       {screen==='paused' && <div className="sortie-overlay"><section className="sortie-panel" aria-label="Pause menu">
@@ -458,19 +463,15 @@ export function SortieApp() {
       </section></div>}
       {screen==='over' && result && <div className="sortie-overlay"><section className="sortie-panel mission-debrief" aria-label="Sortie results">
         <p className="sortie-kicker">{result.reason}</p>
-        <h2>{result.front?(result.front.won?'Breakwater secured':'Frontline lost'):result.capture?(result.won?'Island captured':'Capture interrupted'):'Sortie complete'}</h2>
+        <h2>{result.front?(result.front.won?'Breakwater secured':'Frontline lost'):'Sortie complete'}</h2>
         <p className="sortie-score">{result.score.toLocaleString()} points</p>
         {result.front && <p>{result.front.pushes} sectors taken · {result.front.losses} sectors lost</p>}
-        {result.capture && <>
-          <p>{result.won?'Harbor Control confirms the channel is open. The relief convoy is underway.':'The relief convoy is still waiting offshore.'}</p>
-          <p>{result.held} / 3 sites held · {result.sitesLost} lost to counterattack</p>
-        </>}
         {result.sectorReport && <ul className="debrief-sectors" aria-label="Sector control at the end of the mission">
           {result.sectorReport.map(site=><li key={site.name} data-held={site.held}>
             <strong>{site.name}</strong><span>{site.held?(site.captures>1?'Retaken':'Held'):site.neutral?'Contested':'Opposing control'}</span>
           </li>)}
         </ul>}
-        <p>{result.kills} downed · {result.chain} best chain · {Math.floor(result.seconds/60)}m {result.seconds%60}s airborne{!result.capture && !result.front && ' · Best '+best.toLocaleString()}</p>
+        <p>{result.kills} downed · {result.chain} best chain · {Math.floor(result.seconds/60)}m {result.seconds%60}s airborne{!result.front && ' · Best '+best.toLocaleString()}</p>
         <div className="sortie-buttons">
           <button className="sortie-primary" autoFocus onClick={() => runtime.current?.start()}>Fly again</button>
           <button onClick={() => runtime.current?.menu()}>Main menu</button>

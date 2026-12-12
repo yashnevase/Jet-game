@@ -241,7 +241,7 @@ export class FlightView {
         this.poly([[x,-.30,z+.82],[x-r,-.30,z],[x,-.30,z-.83],[x+r,-.30,z]].map(v=>this.project(at(v))),'#fff0c8');
       }
     }
-    const colors=(player||p.onlineId)?(paints[p.plane]||liveries.player):liveries.enemy;
+    const colors=(player||p.onlineId||p.friendly)?(paints[p.plane]||liveries.player):liveries.enemy;
     this.mesh((player||p.onlineId)?(hangarModels[p.plane]||airframe):airframe,at,colors);
     if (behind) for (const x of engines) {
       const nozzle=(radius,fill)=>this.poly(Array.from({length:10},(_,i)=>{
@@ -378,14 +378,16 @@ export class FlightView {
     if(p.hp)this.aircraftShadow(pose);
     if(g.front){
       this.drawFrontLandmarks(g);
-      for(const rover of g.front.push.convoy) {
-        if(rover.hp>0 && this.sight(this.eye,rover.pos))drawUnit(this,rover,g.time);
+      const front=g.front;
+      const allies=[...front.push.convoy,...front.air.filter(unit=>unit.friendly),...(front.repair?[front.repair]:[])];
+      for(const point of front.points){
+        if(point.team==='harbor')for(const site of point.sites)allies.push(...site.units);
       }
-    }
-    if (g.mission) {
-      this.drawObjectives(g);
-      for(const rover of g.mission.convoy) {
-        if(this.project(rover.pos) && this.sight(this.eye,rover.pos)) drawUnit(this,rover,g.time);
+      for(const unit of allies){
+        const v=this.project(unit.pos);
+        if(unit.hp<=0 || !v || v[2]>3100 || v[0]<-100 || v[0]>w+100 || v[1]<-100 || v[1]>h+100 || !this.sight(this.eye,unit.pos))continue;
+        if(unit.type==='jet')this.jet(unit,false,g.time);
+        else drawUnit(this,unit,g.time);
       }
     }
     if(g.online) {
@@ -478,6 +480,15 @@ export class FlightView {
 
   drawFrontLandmarks(g) {
     const {front,time}=g;
+    // Keep the original border recognizable after the ownership line moves.
+    for(let x=field.left+105;x<field.right-100;x+=95){
+      if(Math.abs(x-fieldCenter)<135 || Math.abs(x-g.p.pos[0])>2600)continue;
+      const y=this.surface(x,centerLine);
+      const nextY=this.surface(x+78,centerLine);
+      const post=this.project([x,y+13,centerLine]);
+      this.line(this.project([x,y,centerLine]),post,'#766962',1.2);
+      this.line(post,this.project([x+78,nextY+12,centerLine]),'#b3a18a',1);
+    }
     for(const point of front.points){
       if(!this.project(add(point.pos,[0,14,0])))continue;
       const home=point.index===0||point.index===front.points.length-1;
@@ -485,6 +496,17 @@ export class FlightView {
         const x=point.pos[0]+dx,z=point.pos[2]+dz;
         return this.project([x,this.surface(x,z)+y,z]);
       };
+      for(const site of point.sites){
+        if(site.index===1)continue;
+        const [sx,,sz]=site.pos;
+        const pad=this.project([sx,this.surface(sx,sz)+3,sz]);
+        const top=this.project([sx,this.surface(sx,sz)+35,sz]);
+        const tip=this.project([sx+17,this.surface(sx,sz)+31,sz+3]);
+        const occupied=site.units.some(unit=>unit.hp>0);
+        this.line(pad,top,'#e4d4aa',1.7);
+        this.poly([top,tip,this.project([sx,this.surface(sx,sz)+26,sz])],
+          occupied?(point.team==='harbor'?'#77e0c7':'#ff9c68'):'#7a7367');
+      }
       const flag=point.index===middleSector && front.neutral?'#ffdf9a':point.index<=front.line?'#71e6d3':'#ef956a';
       for(const offset of (home?[-37,0,37]:[-34,34])){
         this.poly([at(offset-12,4,-9),at(offset+12,4,-9),at(offset+12,6,10),at(offset-12,6,10)],'#788078');
@@ -498,21 +520,21 @@ export class FlightView {
         this.line(at(-15,13,12.2),at(15,13,12.2),flag,2);
         this.line(at(7,17,-5),at(7,31,-5),'#dad6ae',2);
       }
-      if(point.index===1){
+      if(point.index===2){
         for(const [dx,dz] of [[-92,-58],[-68,-58],[-44,-58],[-92,-32],[-68,-32],[-44,-32]]){
           this.line(at(dx,0,dz),at(dx,7,dz),'#5f483c',1.2);
           this.poly([at(dx-6,5,dz),at(dx-4,11,dz),at(dx+3,13,dz),at(dx+7,7,dz),at(dx+2,4,dz)],'#926536');
           this.poly([at(dx-5,5,dz),at(dx-4,11,dz),at(dx+3,13,dz),at(dx,8,dz)],'#c5944f');
         }
       }
-      if(point.index===4){
+      if(point.index===5){
         for(const [dx,dz,tint] of [[-84,-16,'#794735'],[-84,2,'#52736f'],[-84,20,'#8e704c']]){
           this.poly([at(dx-17,7,dz-6),at(dx+17,7,dz-6),at(dx+17,7,dz+6),at(dx-17,7,dz+6)],tint);
           this.poly([at(dx-17,0,dz+6),at(dx+17,0,dz+6),at(dx+17,7,dz+6),at(dx-17,7,dz+6)],'#3c3e43');
           for(const slat of [-12,-6,0,6,12])this.line(at(dx+slat,1,dz+6.2),at(dx+slat,6,dz+6.2),tint,1);
         }
       }
-      if(point.index===2){
+      if(point.index===3){
         for(const dx of [43,62,81])for(const dz of [-77,-48]){
           this.poly([at(dx-7,4,dz-4),at(dx+7,4,dz-4),at(dx+7,4,dz+4),at(dx-7,4,dz+4)],'#afaa91');
           this.poly([at(dx-7,0,dz+4),at(dx+7,0,dz+4),at(dx+7,4,dz+4),at(dx-7,4,dz+4)],'#606f68');
@@ -522,7 +544,7 @@ export class FlightView {
           for(const dz of [-85,-72,-58,-44,-31])this.line(at(dx,0,dz),at(dx,5,dz),'#d4c4a5',1);
         }
       }
-      if(point.index===5){
+      if(point.index===6){
         for(const side of [-1,1]){
           const x=side*56;
           this.poly([at(x-10,0,12),at(x-7,11,5),at(x+8,9,3),at(x+13,0,10)],'#7d756a');
@@ -545,6 +567,11 @@ export class FlightView {
       }
     }
     const {push}=front;
+    for(const unit of [...push.convoy,...push.raiders,...push.home,...push.defense,...front.air]){
+      if(g.time-(unit.salvoAt??-Infinity)>(unit.airSupport?.24:.15) || !unit.fireTarget)continue;
+      const a=this.project(add(unit.pos,[0,3,0])),b=this.project(add(unit.fireTarget.pos,[0,2,0]));
+      if(a&&b)this.line(a.map((v,i)=>mix(v,b[i],.32)),a.map((v,i)=>mix(v,b[i],.67)),(unit.friendly||unit.team==='harbor')?'#c9f7d4':'#ffc896',unit.airSupport?2.3:1.65);
+    }
     if(push.exchangeAt>time+.29){
       const pad=this.project(add(push.defend.pos,[0,9,0]));
       for(const rover of push.raiders){
@@ -558,7 +585,7 @@ export class FlightView {
 
   drawFrontHud(g,w,h,coarse) {
     const c=this.ctx,{front}=g;
-    const mapW=w<560?94:122,mapH=coarse?112:w<560?126:147;
+    const mapW=w<560?94:122,mapH=coarse?135:w<560?153:174;
     const x=w-mapW-13,y=h-mapH-(coarse?92:14);
     c.fillStyle='#15242de8';c.fillRect(x,y,mapW,mapH);
     const band=mapH/front.points.length;
@@ -575,7 +602,7 @@ export class FlightView {
     const px=xw=>trackX+clamp((xw-field.left)/(field.right-field.left),.05,.95)*trackW;
     this.line([trackX,py(centerLine)],[x+mapW-1,py(centerLine)],'#fff0c2',1);
     this.line([trackX,py(this.frontLine)],[x+mapW-1,py(this.frontLine)],'#f0d98f',2);
-    for(const rover of [...front.push.raiders,...front.push.convoy]){
+    for(const rover of [...front.push.defense,...front.push.raiders,...front.push.convoy]){
       if(rover.hp<=0)continue;
       c.fillStyle=rover.friendly?'#79f3c9':'#ff9d75';
       c.fillRect(px(rover.pos[0])-2,py(rover.pos[2])-2,4,4);
@@ -584,36 +611,15 @@ export class FlightView {
     const yaw=g.p.yaw;
     const arrow=(dx,dy)=>[cx+Math.cos(yaw)*dx-Math.sin(yaw)*dy,cy+Math.sin(yaw)*dx+Math.cos(yaw)*dy];
     this.poly([arrow(0,-6),arrow(4,4),arrow(-4,4)],'#fff7dd','#14232a');
-    const aim=front.push.attack;
-    const target=this.project(add(aim.pos,[0,38,0]));
-    if(target && target[0]>25 && target[0]<w-25 && target[1]>113 && target[1]<h*.75){
-      const [a,b]=target;
-      this.poly([[a,b-6],[a+6,b],[a,b+6],[a-6,b]],'#142b39','#ffda98');
+    const sites=front.push.attack.sites;
+    for(const site of sites){
+      const position=site.pos;
+      const marker=this.project(add(position,[0,42,0]));
+      if(!marker||marker[0]<25||marker[0]>w-25||marker[1]<112||marker[1]>h*.77)continue;
+      const [a,b]=marker;
+      this.poly([[a,b-6],[a+6,b],[a,b+6],[a-6,b]],'#172625',site.units.some(unit=>unit.hp>0)?'#ffd087':'#82d9b9');
     }
-  }
 
-  drawObjectives(g) {
-    const points=[...g.mission.points].sort((a,b)=>length(sub(b.pos,this.eye))-length(sub(a.pos,this.eye)));
-    for(const point of points){
-      const at=(x,y,z)=>this.project(add(point.pos,[x,y,z]));
-      if(!at(0,0,0) || !this.sight(this.eye,add(point.pos,[0,6,0])))continue;
-      this.poly([at(-10,2,-10),at(10,2,-10),at(10,2,10),at(-10,2,10)],'#273f46','#8e9690');
-      for(const side of [-1,1]){
-        const x=side*13;
-        this.poly([at(x-5,0,-5),at(x+5,0,-5),at(x+5,4,-5),at(x-5,4,-5)],'#635d5a');
-        this.poly([at(x-5,4,-5),at(x+5,4,-5),at(x+5,4,6),at(x-5,4,6)],'#a69b79');
-        this.poly([at(x-5,0,6),at(x+5,0,6),at(x+5,4,6),at(x-5,4,6)],'#514c50');
-        this.line(at(x-3,3,6.1),at(x+3,3,6.1),'#262c34',2);
-      }
-      this.line(at(0,2,0),at(0,25,0),'#e1d3ab',2);
-      const flag=point.held?'#82ead0':point===g.mission.next?'#ffce87':'#a5a8a7';
-      for(let strip=0;strip<4;strip++){
-        const x=strip*3;
-        const flap=k=>2*Math.sin(Math.floor(g.time*12)*.5+k*.77);
-        this.poly([at(x,24,flap(strip)),at(x+3,24,flap(strip+1)),at(x+3,18,flap(strip+1)),at(x,18,flap(strip))],flag);
-        this.line(at(x,18,flap(strip)),at(x+3,18,flap(strip+1)),'#46434f',1);
-      }
-    }
   }
 
   drawWake(g) {
@@ -729,14 +735,37 @@ export class FlightView {
         text('GBU',x+10,y+4,color,'left',10);
       }
     }
+    let priority=null, bestWeight=Infinity;
+    if(g.front){
+      for(const e of visible){
+        const marker=this.project(e.pos);
+        if(!marker || marker[2]>1800)continue;
+        const weight=Math.hypot(marker[0]-w*.5,marker[1]-h*.46)+marker[2]*.055;
+        if(weight<bestWeight){priority=e;bestWeight=weight;}
+      }
+    }
     for (const e of visible) {
       const v = this.project(e.pos);
       if (!v || v[0]<15 || v[0]>w-15 || v[1]<92 || v[1]>h-62) continue;
       const [x,y,z] = v;
-      const r = clamp(TYPES[e.type].radius*this.focal/z,9,25);
+      const frontlineTarget=g.front && (e.fort || g.front.push.raiders.includes(e));
+      if(frontlineTarget && z>1800 && e!==g.lock)continue;
+      if(frontlineTarget && z>950 && e!==priority && e!==g.lock){
+        if(z<1450){
+          c.fillStyle='#ffad7a';
+          c.fillRect(Math.round(x)-1,Math.round(y)-1,3,3);
+        }
+        continue;
+      }
+      const r = clamp(TYPES[e.type].radius*this.focal/z,frontlineTarget?13:9,25);
       const locked = e===g.lock;
       const color=e.protected?'#a3dadf':e.warningAt!==null?'#ff7558':locked?'#edffc1':'#ffbe92';
-      c.strokeStyle=color; c.lineWidth=locked?1.5:1;
+      if(frontlineTarget && z<2200){
+        const far=z>540;
+        this.poly([[x,y-r-9],[x+4,y-r-5],[x,y-r-1],[x-4,y-r-5]],'#452e28',color);
+        if(far && z<1650 && !small && (locked || priority===e))text(Math.round(z/10)*10+' M',x,y+r+14,color,'center',9);
+      }
+      c.strokeStyle=color; c.lineWidth=locked?1.7:frontlineTarget?1.4:1;
       for(const sx of [-1,1])for(const sy of [-1,1]){
         c.beginPath();
         c.moveTo(x+sx*r*.46,y+sy*r);
@@ -749,8 +778,8 @@ export class FlightView {
         this.line([x-r,y+r+4],[x+r-2*r*remaining,y+r+4],color,2);
       }
       if (e.onlineId) text(e.name+(e.protected?' · SAFE':''),clamp(x,63,w-63),y-r-5,color,'center',10);
-      else if (locked || (!small && (z<440 || e.warningAt!==null))) {
-        text(locked?(g.lockTime>=LOCK_DELAY?'LOCKED':'ACQUIRING'):TYPES[e.type].name,clamp(x,63,w-63),y-r-5,color,'center',10);
+      else if (locked || (!small && (z<440 || e.warningAt!==null || (frontlineTarget && z<900 && priority===e)))) {
+        text(locked?(g.lockTime>=LOCK_DELAY?'LOCKED':'ACQUIRING'):(e.siteName?TYPES[e.type].name+' · '+e.siteName:TYPES[e.type].name),clamp(x,63,w-63),y-r-5,color,'center',10);
       }
       const maxHull=e.onlineId?100:TYPES[e.type].hp;
       if (e.hp<maxHull) {
@@ -771,55 +800,31 @@ export class FlightView {
       this.line([x-5,y+3],[x,y-3],'#b4ffeb',1.5);
       this.line([x,y-3],[x+5,y+3],'#b4ffeb',1.5);
     }
-    const messageY=(g.mission||g.front)?104:g.online?77:small?103:g.chain?70:59;
+    const messageY=g.front?104:g.online?77:small?103:g.chain?70:59;
     if(g.front){
       const {push}=g.front;
       const live=push.raiders.filter(unit=>unit.hp>0);
-      const advancing=g.time>=push.departAt && live.length>0;
+      const advancing=g.time>=push.departAt && live.length>0 && push.postHp<114;
       const escorting=push.defense.every(unit=>unit.hp<=0);
       const action=advancing?'DEFEND ':escorting?'ESCORT ':'CLEAR ';
       const status=action+(advancing?push.defend.name:push.attack.name).toUpperCase();
-      const progress=advancing?(push.postHp>0?' · POST '+Math.ceil(push.postHp/94*100)+'%':' · FLAG AT RISK')
-        :escorting?' · '+push.convoy.filter(unit=>unit.hp>0).length+'/3 UNITS':'';
+      const progress=advancing?(push.postHp>0?' · POST '+Math.ceil(push.postHp/114*100)+'%':' · FLAG AT RISK')
+        :escorting?' · '+push.convoy.filter(unit=>unit.hp>0).length+'/'+push.convoy.length+' UNITS':' · '+(3-push.attack.sites.filter(site=>site.units.some(unit=>unit.hp>0)).length)+'/3 SITES';
       const away=p.pos[0]<field.left-140||p.pos[0]>field.right+140||p.pos[2]<field.north-140||p.pos[2]>field.south+140;
-      const destination=(advancing?push.defend:push.attack).pos;
+      const open=push.attack.sites.filter(site=>site.units.some(unit=>unit.hp>0));
+      const focus=open.reduce((nearest,site)=>!nearest || length(sub(site.pos,p.pos))<length(sub(nearest.pos,p.pos))?site:nearest,null);
+      const destination=advancing?push.defend.pos:(focus?.pos??push.attack.pos);
       this.objectiveCue(destination,pose,advancing?'#ffaf86':'#ffe3a7');
       const [dx,,dz]=sub(destination,p.pos);
       const heading=(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360;
       text((away?'RETURN '+String(heading).padStart(3,'0')+'° · ':status+' · '+String(heading).padStart(3,'0')+'° · ')+Math.round(Math.hypot(dx,dz))+' M'+(small?'':progress),w/2,83,
         advancing?'#ffb697':'#9af6d8','center',small?10:12);
     }
-    if (g.mission) {
-      const {points,next,counters}=g.mission;
-      const held=points.filter(point=>point.held).length;
-      const counter=counters.reduce((soonest,unit)=>{
-        const distance=Math.hypot(unit.pos[0]-unit.objective.pos[0],unit.pos[2]-unit.objective.pos[2]);
-        return !soonest || distance<soonest.distance?{unit,distance}:soonest;
-      },null);
-      const target=counter?.unit.pos ?? next?.pos;
-      let course='';
-      if(target){
-        this.objectiveCue(target,pose,counter?'#ffaf86':'#ffe3a7');
-        const [dx,,dz]=sub(target,p.pos);
-        const heading=(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360;
-        course=' · '+String(heading).padStart(3,'0')+'° · '+Math.round(Math.hypot(dx,dz))+' M';
-      }
-      const objective=counter?counter.unit.objective.name.toUpperCase()+' · '+Math.ceil(counter.distance/16)+'S':(next?.name.toUpperCase()??'ISLAND HELD');
-      text(held+'/3 HELD · '+objective+course,
-        w/2,82,counter?'#ffaf86':'#b7f6d1','center',small?10:12);
-      for(const point of points){
-        const mark=this.project(add(point.pos,[0,28,0]));
-        if(!mark || mark[0]<18 || mark[0]>w-18 || mark[1]<114 || mark[1]>h*.75)continue;
-        if(point!==next&&!point.held)continue;
-        const [x,y]=mark,color=point.held?'#9af6d8':'#ffda98';
-        this.poly([[x,y-6],[x+6,y],[x,y+6],[x-6,y]],'#142b39',color);
-      }
-    }
     if (g.time<g.messageUntil) text(g.message,w/2,messageY,'#fff5d7','center',small?11:14);
     else if(g.online?.safe>0)text('SPAWN PROTECTION',w/2,messageY,'#bee9e3','center',12);
     else if(!g.online) {
       const site=g.sites.get(g.lock?.site) ?? [...g.sites.values()].find(site=>site.name===g.sector);
-      text((g.mission?.convoy.length?'Convoy advancing':site?.name ?? g.sector)+(site?.remaining?' · '+site.remaining+' defenses':''),
+      text((site?.name ?? g.sector)+(site?.remaining?' · '+site.remaining+' defenses':''),
         w/2,messageY,'#e4f6ed','center',small?10:12);
     }
     const coarse=window.matchMedia('(pointer: coarse)').matches;
@@ -846,8 +851,7 @@ export class FlightView {
     }
     this.line([x,y-7],[x,y+5],'#e5ffe9',1.5);
     const f=direction(g.p.yaw,0),side=cross(f,UP);
-    const contacts=g.mission?[...g.enemies,...g.mission.points.map(p=>({pos:p.pos,friendly:p.held,type:'objective'}))]:g.enemies;
-    for (const e of contacts) {
+    for (const e of g.enemies) {
       const d=sub(e.pos,g.p.pos);
       const scale=29*(g.stats.radar??1);
       const dx=dot(d,side)/scale,dy=-dot(d,f)/scale;

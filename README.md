@@ -17,6 +17,10 @@ npm start
 
 Open port 8080 on the host or set `PORT` before launching. Players on the same network use the host machine’s LAN address. Players elsewhere need a publicly reachable host. For a public deployment, build the repository’s Dockerfile on a Node-capable host with port 8080 and health check path `/healthz`. Use one instance because room state lives in memory. Serve the built app and the `/online` WebSocket from the same HTTPS origin. Configure the reverse proxy to forward WebSocket upgrades and preserve the public Host header. Rooms are kept in server memory and disappear when the last pilot leaves. After an interruption or page refresh, a pilot has an 18-second grace period to reclaim the same seat. The round keeps running.
 
+### Vercel frontend with a public room server
+
+The Vite deployment serves the browser build. Run the Node room server as one long-running instance and expose it with HTTPS and WebSocket upgrades. Set its `LOWLINE_ALLOWED_ORIGINS` to `https://jet-game-one.vercel.app`. On Vercel, set the build variable `VITE_MULTIPLAYER_URL` to `wss://YOUR-ROOM-HOST/online` and redeploy. Both players open the Vercel game link. The room host URL is a public endpoint, so it belongs in a public build variable.
+
 `npm run test:online` checks the simulator and starts two local WebSocket clients. The normal offline tests remain available with `npm test`.
 
 | Island Sortie controls | Keyboard |
@@ -35,9 +39,8 @@ Open port 8080 on the host or set `PORT` before launching. Players on the same n
 
 Enable **Mouse flight** in Settings to steer with the pointer. Move away from screen center to turn or pitch. Left click fires the cannon, right click launches a missile, and middle click drops bombs. Keyboard, controller and touch controls remain available.
 
-Choose **Frontline** for Breakwater, a rectangular seven-sector tug-of-war. The cream stripe marks the original center. The colored line and tactical map follow ownership. Clear the next strip so your convoy can raise its flag, and intercept the CPU armor and infantry before they overrun the friendly post behind you. Capture Cinder HQ to win. Losing Harbor HQ ends the battle. Fly near the forward friendly flag for faster repairs.
+Choose **Frontline** for Breakwater, a 15.94 × 8.54 km alpine valley with nine defense layers and three outposts per layer. The cream stripe marks the original center. The colored line and tactical map follow ownership. Clear the next strip so your convoy can raise its flag, and cover your advancing tanks and infantry and intercept the CPU column before it overruns the friendly post behind you. Capture Cinder HQ to win. Losing Harbor HQ ends the battle. Fly near the forward friendly flag for faster repairs.
 
-Choose **Area Capture** for the single-player Open the Channel mission on Kestrel Island. The briefing chart shows the route and the debrief records sites lost. Clear three linked defenses, let friendly rovers raise the flags, and intercept the enemy rovers before they retake a captured site. Hold all three sites and stop the active counterattacks to win.
 
 Settings saves keyboard bindings on this device. A standard controller uses the left stick for steering, A for cannon, B for flares, X for missiles, Y for bombs, bumpers for rolls, LT for braking, RT for boost, View for camera and Start for pause. Use the D-pad and A in menus.
 
