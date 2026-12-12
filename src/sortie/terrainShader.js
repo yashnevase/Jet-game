@@ -187,7 +187,9 @@ void main(){
     const float middle=${centerLine.toFixed(1)};
     const float axis=${fieldCenter.toFixed(1)};
     float road=abs(p.x-axis-sin((p.y-middle)*.0011)*230.-sin((p.y-middle)*.0025)*82.);
-    float shoulder=1.-smoothstep(16.,25.,road);
+    float sideRoad=abs(road-1120.);
+    float shoulder=max(1.-smoothstep(14.,26.,road),.83*(1.-smoothstep(9.,19.,sideRoad)));
+    float gravelLip=(1.-smoothstep(18.,34.,min(road,sideRoad)));
     float altitude=heightAt(p);
     float reach=sin(p.y*.0047+sin(p.x*.002)*1.17)*.50+cos(p.x*.0061-p.y*.0013)*.29;
     float lichen=texture(map,p/1810.+vec2(.29,.41)).b;
@@ -200,7 +202,12 @@ void main(){
     meadow=mix(meadow,vec3(.68,.59,.43),screePatch*.38);
     meadow+=vec3(.035,.032,.026)*floor(gravel*5.)/4.;
     c=mix(c,meadow,.86*(1.-smoothstep(112.,165.,altitude)));
-    c=mix(c,vec3(.51,.43,.32),shoulder*.82);
+    c=mix(c,vec3(.62,.52,.37),gravelLip*.35);
+    vec3 packedRoad=mix(vec3(.35,.30,.25),vec3(.52,.46,.36),step(.47,gravel));
+    c=mix(c,packedRoad,shoulder*.88);
+    float edge=min(min(p.x-${field.left.toFixed(1)},${field.right.toFixed(1)}-p.x),min(p.y-${field.north.toFixed(1)},${field.south.toFixed(1)}-p.y));
+    float boundary=(1.-smoothstep(1.,8.,abs(edge-16.)))*step(.55,fract((p.x+p.y)/130.));
+    c=mix(c,vec3(.77,.72,.50),boundary*.5);
     float runway=abs(p.x-axis);
     float endZone=abs(p.y-middle);
     float paved=(1.-smoothstep(31.,41.,runway))*smoothstep(6860.,6885.,endZone)*(1.-smoothstep(7430.,7470.,endZone));

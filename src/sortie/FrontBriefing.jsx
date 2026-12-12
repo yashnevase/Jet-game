@@ -38,8 +38,8 @@ export function FrontBriefing({start,back}){
       <div className="front-briefing-grid">
         <FrontChart/>
         <ol>
-          <li><strong>Clear the defenses</strong><span>Clear the west outpost, command post, and east outpost so your column can raise the flag.</span></li>
-          <li><strong>Cover your column</strong><span>Tanks, carriers, and infantry march toward each other. Friendly jets and a helicopter fly support. Engineers rebuild rear posts.</span></li>
+          <li><strong>Clear the defenses</strong><span>Three lanes send staggered waves. Clear a site to let its column through. Secure all three lanes to move the front.</span></li>
+          <li><strong>Cover your column</strong><span>Tanks, carriers, and infantry march toward each other. Friendly jets and helicopters fly support. Engineers rebuild rear posts.</span></li>
           <li><strong>Take Cinder HQ</strong><span>Win the valley one sector at a time. Low passes over a forward flag speed up repairs.</span></li>
         </ol>
       </div>

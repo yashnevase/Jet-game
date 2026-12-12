@@ -1,5 +1,5 @@
 import {ARENA} from '../online/protocol.js';
-import {centerLine,field,fieldCenter,frontTexture,middleSector,sectorDepth} from './frontMap.js';
+import {centerLine,field,fieldCenter,frontTexture,middleSector,sectorDepth,frontSurface} from './frontMap.js';
 import {terrainTexture} from './world.js';
 import {hangarModels,paints} from './hangarModels.js';
 import {aircraft} from './options.js';
@@ -504,8 +504,17 @@ export class FlightView {
         const tip=this.project([sx+17,this.surface(sx,sz)+31,sz+3]);
         const occupied=site.units.some(unit=>unit.hp>0);
         this.line(pad,top,'#e4d4aa',1.7);
-        this.poly([top,tip,this.project([sx,this.surface(sx,sz)+26,sz])],
-          occupied?(point.team==='harbor'?'#77e0c7':'#ff9c68'):'#7a7367');
+        const color=occupied?(point.team==='harbor'?'#77e0c7':'#ff9c68'):'#7a7367';
+        this.poly([top,tip,this.project([sx,this.surface(sx,sz)+26,sz])],color);
+        const sign=site.index===0?-1:1;
+        const pointAt=(x,y,z)=>this.project([sx+x,this.surface(sx+x,sz+z)+y,sz+z]);
+        for(const row of [0,1]){
+          const dx=sign*(27+row*16),dz=-31+row*19;
+          this.poly([pointAt(dx-9,4,dz-6),pointAt(dx+9,4,dz-6),pointAt(dx+9,4,dz+6),pointAt(dx-9,4,dz+6)],
+            row?'#a59168':'#68797a');
+          this.poly([pointAt(dx-9,4,dz+6),pointAt(dx+9,4,dz+6),pointAt(dx+9,0,dz+6),pointAt(dx-9,0,dz+6)],'#3e4647');
+        }
+        this.line(pointAt(-15,1,24),pointAt(15,1,24),color,1.3);
       }
       const flag=point.index===middleSector && front.neutral?'#ffdf9a':point.index<=front.line?'#71e6d3':'#ef956a';
       for(const offset of (home?[-37,0,37]:[-34,34])){
@@ -568,50 +577,91 @@ export class FlightView {
     }
     const {push}=front;
     for(const unit of [...push.convoy,...push.raiders,...push.home,...push.defense,...front.air]){
-      if(g.time-(unit.salvoAt??-Infinity)>(unit.airSupport?.24:.15) || !unit.fireTarget)continue;
+      if(g.time-(unit.salvoAt??-Infinity)>(unit.airSupport?.24:unit.type==='artillery'?.28:.15) || !unit.fireTarget)continue;
       const a=this.project(add(unit.pos,[0,3,0])),b=this.project(add(unit.fireTarget.pos,[0,2,0]));
       if(a&&b)this.line(a.map((v,i)=>mix(v,b[i],.32)),a.map((v,i)=>mix(v,b[i],.67)),(unit.friendly||unit.team==='harbor')?'#c9f7d4':'#ffc896',unit.airSupport?2.3:1.65);
     }
-    if(push.exchangeAt>time+.29){
-      const pad=this.project(add(push.defend.pos,[0,9,0]));
-      for(const rover of push.raiders){
-        if(rover.hp<=0 || time-(rover.salvoAt??-Infinity)>.16)continue;
-        const muzzle=this.project(add(rover.pos,[0,3,0]));
-        if(!pad || !muzzle)continue;
-        this.line(muzzle.map((v,i)=>v+(pad[i]-v)*.34),muzzle.map((v,i)=>v+(pad[i]-v)*.64),'#ffc38c',1.5);
-      }
-    }
+
   }
 
   drawFrontHud(g,w,h,coarse) {
     const c=this.ctx,{front}=g;
-    const mapW=w<560?94:122,mapH=coarse?135:w<560?153:174;
-    const x=w-mapW-13,y=h-mapH-(coarse?92:14);
-    c.fillStyle='#15242de8';c.fillRect(x,y,mapW,mapH);
-    const band=mapH/front.points.length;
+    const compact=w<650 || h<470, mapW=compact?116:156,mapH=compact?146:200;
+    const x=w-mapW-13,y=h-mapH-(coarse?93:14);
+    const head=17, panelY=y+head,mapDepth=mapH-head;
+    c.fillStyle='#14242ef2';c.fillRect(x,y,mapW,mapH);
+    c.fillStyle='#f3e1ba';c.textAlign='left';c.font='bold 9px monospace';
+    c.fillText('BREAKWATER',x+6,y+11);
+    c.textAlign='right';c.fillText('N ↑',x+mapW-6,y+11);
+    const band=mapDepth/front.points.length;
+    const py=z=>panelY+clamp((z-field.north)/(field.south-field.north),0,1)*mapDepth;
+    const px=xw=>x+clamp((xw-field.left)/(field.right-field.left),.025,.975)*mapW;
     for(const point of front.points){
-      const top=y+(front.points.length-1-point.index)*band;
-      c.fillStyle=front.neutral && point.index===middleSector?'#685638':point.index<=front.line?'#235e59':'#633b36';
-      c.fillRect(x+2,top+1,mapW-4,band-2);
-      c.fillStyle='#fcf3d6';c.textAlign='left';c.font='bold 9px monospace';
-      c.fillText(point.name.toUpperCase(),x+5,top+Math.min(13,band-3));
+      const top=panelY+(front.points.length-1-point.index)*band;
+      const contest=front.neutral && point.index===middleSector;
+      c.fillStyle=contest?'#574a36':point.team==='harbor'?'#163c37':'#492f32';
+      c.fillRect(x+1,top+1,mapW-2,band-1);
     }
-    c.strokeStyle='#f2d4a3';c.strokeRect(x+.5,y+.5,mapW-1,mapH-1);
-    const py=z=>y+clamp((z-field.north)/(field.south-field.north),0,1)*mapH;
-    const trackX=x+mapW*.68,trackW=mapW*.30;
-    const px=xw=>trackX+clamp((xw-field.left)/(field.right-field.left),.05,.95)*trackW;
-    this.line([trackX,py(centerLine)],[x+mapW-1,py(centerLine)],'#fff0c2',1);
-    this.line([trackX,py(this.frontLine)],[x+mapW-1,py(this.frontLine)],'#f0d98f',2);
-    for(const rover of [...front.push.defense,...front.push.raiders,...front.push.convoy]){
-      if(rover.hp<=0)continue;
-      c.fillStyle=rover.friendly?'#79f3c9':'#ff9d75';
-      c.fillRect(px(rover.pos[0])-2,py(rover.pos[2])-2,4,4);
+    if(!this.frontChart){
+      const canvas=document.createElement('canvas');
+      canvas.width=77;canvas.height=95;
+      const chart=canvas.getContext('2d');
+      for(let row=0;row<canvas.height;row++)for(let col=0;col<canvas.width;col++){
+        const wx=mix(field.left,field.right,col/(canvas.width-1));
+        const wz=mix(field.north,field.south,row/(canvas.height-1));
+        const terrain=frontSurface(wx,wz);
+        chart.fillStyle=terrain>420?'#d9e6df':terrain>265?'#a2aa9f':terrain>145?'#687d75':terrain<55?'#193743':'#384736';
+        chart.fillRect(col,row,1,1);
+      }
+      this.frontChart=canvas;
     }
-    const [cx,cy]=[px(g.p.pos[0]),py(g.p.pos[2])];
-    const yaw=g.p.yaw;
+    c.save();c.globalAlpha=.39;c.imageSmoothingEnabled=false;
+    c.drawImage(this.frontChart,x+1,panelY+1,mapW-2,mapDepth-2);c.restore();
+    c.strokeStyle='#9d9f8a';c.strokeRect(x+.5,y+.5,mapW-1,mapH-1);
+    this.line([x+1,py(centerLine)],[x+mapW-1,py(centerLine)],'#f4dfa3',1);
+    if(Math.abs(this.frontLine-centerLine)>1)this.line([x+1,py(this.frontLine)],[x+mapW-1,py(this.frontLine)],'#91e3d0',1.35);
+    for(const point of front.points){
+      if(!compact && point.index%2===0){
+        c.fillStyle='#e0ddd0';c.font='8px monospace';c.textAlign='left';
+        c.fillText(point.name.toUpperCase(),x+4,py(point.pos[2])+3);
+      }
+      for(const site of point.sites){
+        const live=site.units.some(unit=>unit.hp>0);
+        const color=point.team==='harbor'?'#88dec7':'#ffab80';
+        c.fillStyle=live?color:'#a7a593';
+        const size=point===front.push.attack?5:3;
+        c.fillRect(Math.round(px(site.pos[0])-size/2),Math.round(py(site.pos[2])-size/2),size,size);
+      }
+    }
+    for(const unit of [...front.push.raiders,...front.push.convoy,...front.air]){
+      if(unit.hp<=0)continue;
+      const ux=px(unit.pos[0]),uy=py(unit.pos[2]),color=unit.friendly?'#74f4c7':'#ff9864';
+      if(unit.airSupport)this.poly([[ux,uy-2],[ux+2,uy],[ux,uy+2],[ux-2,uy]],color);
+      else {
+        c.fillStyle=color;
+        c.fillRect(Math.round(ux)-1,Math.round(uy)-1,2,2);
+      }
+    }
+    const cx=px(g.p.pos[0]),cy=py(g.p.pos[2]),yaw=g.p.yaw;
     const arrow=(dx,dy)=>[cx+Math.cos(yaw)*dx-Math.sin(yaw)*dy,cy+Math.sin(yaw)*dx+Math.cos(yaw)*dy];
-    this.poly([arrow(0,-6),arrow(4,4),arrow(-4,4)],'#fff7dd','#14232a');
+    this.poly([arrow(0,-6),arrow(4,4),arrow(-4,4)],'#fff8df','#14232a');
+    for(const unit of front.air){
+      if(!unit.friendly || unit.hp<=0)continue;
+      const marker=this.project(unit.pos);
+      if(!marker || marker[2]>1500 || marker[0]<24 || marker[0]>w-24 || marker[1]<110 || marker[1]>h*.72)continue;
+      const [a,b]=marker;
+      this.line([a-5,b-12],[a,b-8],'#8ff2cd',1.25);
+      this.line([a,b-8],[a+5,b-12],'#8ff2cd',1.25);
+    }
     const sites=front.push.attack.sites;
+    const laneY=y-14, third=mapW/3;
+    for(const lane of front.push.lanes){
+      const bx=x+lane.index*third;
+      c.fillStyle=lane.holds.harbor?'#286455':lane.attack.units.some(unit=>unit.hp>0)?'#614238':'#4b573a';
+      c.fillRect(bx,laneY,third-2,12);
+      c.fillStyle='#fff1d7';c.font='bold 8px monospace';c.textAlign='center';
+      c.fillText(['WEST','CENTER','EAST'][lane.index],bx+third*.5,laneY+9);
+    }
     for(const site of sites){
       const position=site.pos;
       const marker=this.project(add(position,[0,42,0]));
@@ -810,14 +860,14 @@ export class FlightView {
       const status=action+(advancing?push.defend.name:push.attack.name).toUpperCase();
       const progress=advancing?(push.postHp>0?' · POST '+Math.ceil(push.postHp/114*100)+'%':' · FLAG AT RISK')
         :escorting?' · '+push.convoy.filter(unit=>unit.hp>0).length+'/'+push.convoy.length+' UNITS':' · '+(3-push.attack.sites.filter(site=>site.units.some(unit=>unit.hp>0)).length)+'/3 SITES';
-      const away=p.pos[0]<field.left-140||p.pos[0]>field.right+140||p.pos[2]<field.north-140||p.pos[2]>field.south+140;
+      const away=p.pos[0]<field.left||p.pos[0]>field.right||p.pos[2]<field.north||p.pos[2]>field.south;
       const open=push.attack.sites.filter(site=>site.units.some(unit=>unit.hp>0));
       const focus=open.reduce((nearest,site)=>!nearest || length(sub(site.pos,p.pos))<length(sub(nearest.pos,p.pos))?site:nearest,null);
       const destination=advancing?push.defend.pos:(focus?.pos??push.attack.pos);
       this.objectiveCue(destination,pose,advancing?'#ffaf86':'#ffe3a7');
       const [dx,,dz]=sub(destination,p.pos);
       const heading=(Math.round(Math.atan2(dx,-dz)*180/Math.PI)+360)%360;
-      text((away?'RETURN '+String(heading).padStart(3,'0')+'° · ':status+' · '+String(heading).padStart(3,'0')+'° · ')+Math.round(Math.hypot(dx,dz))+' M'+(small?'':progress),w/2,83,
+      text((away?'RETURN TO BATTLE · '+String(heading).padStart(3,'0')+'° · ':status+' · '+String(heading).padStart(3,'0')+'° · ')+Math.round(Math.hypot(dx,dz))+' M'+(small?'':progress),w/2,83,
         advancing?'#ffb697':'#9af6d8','center',small?10:12);
     }
     if (g.time<g.messageUntil) text(g.message,w/2,messageY,'#fff5d7','center',small?11:14);

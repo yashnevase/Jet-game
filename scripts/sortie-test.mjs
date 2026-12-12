@@ -248,23 +248,32 @@ const run=(g,seconds,until=()=>false,between=()=>{})=>{
 const clear=units=>units.forEach(unit=>{unit.hp=0;});
 const initial=battle.front.line;
 const state=battle.front.push;
-const friendly=state.convoy[0].pos[2],enemy=state.raiders[0].pos[2];
-run(battle,12);
+const friendly=state.convoy[0].pos[2];
+run(battle,14);
 assert.ok(state.convoy[0].pos[2]<friendly-200);
-assert.ok(state.raiders[0].pos[2]>enemy+100);
+for(const lane of state.lanes){
+  assert.ok(state.convoy.some(unit=>unit.lane===lane.index&&unit.moving));
+  assert.ok(state.raiders.some(unit=>unit.lane===lane.index&&unit.moving));
+}
+run(battle,16);
+assert.ok(state.lanes.every(lane=>lane.waves.harbor>=2));
+assert.ok(state.lanes.every(lane=>lane.waves.cinder>=1));
+assert.ok(state.convoy.length<=18 && state.raiders.length<=18);
 assert.ok(battle.front.air.some(unit=>unit.friendly&&unit.type==='jet'));
 assert.ok(battle.front.air.some(unit=>!unit.friendly&&unit.type==='chopper'));
 clear(state.attack.sites[0].units);
 clear(state.attack.sites[1].units);
 clear(state.raiders);
 run(battle,22);
-assert.equal(battle.front.line,initial,'One live site still gates the advance');
+assert.equal(battle.front.line,initial,'One live site still gates the layer advance');
+assert.equal(state.lanes[2].holds.harbor,false);
+assert.ok(state.convoy.some(unit=>unit.lane===1&&unit.moving),'The cleared lane advances independently');
 clear(state.attack.sites[2].units);
 clear(state.raiders);
 for(let expected=initial+1;expected<sectorNames.length;expected++){
   clear(battle.front.push.defense);
   clear(battle.front.push.raiders);
-  run(battle,54,()=>battle.front.line===expected,()=>clear(battle.front.push.raiders));
+  run(battle,68,()=>battle.front.line===expected,()=>clear(battle.front.push.raiders));
   assert.equal(battle.front.line,expected);
 }
 assert.equal(battle.over,'Cinder HQ captured');
@@ -281,9 +290,9 @@ assert.ok(rear.hp>0,'A dispatched engineer restores a rear position');
 const start=losing.front.line;
 clear(losing.front.push.home);
 clear(losing.front.push.convoy);
-run(losing,64,()=>losing.front.line<start,()=>clear(losing.front.push.convoy));
+run(losing,74,()=>losing.front.line<start,()=>clear(losing.front.push.convoy));
 assert.equal(losing.front.line,start-1);
 assert.equal(losing.front.points[start].team,'cinder');
 losing.reset();
 assert.equal(losing.surface,surface);
-console.log('PASS separated defense sites, advance gate, both columns, AI air, engineer recovery, retreat and HQ victory');
+console.log('PASS staggered waves in all three lanes, local and layer gates, bounded units, AI air, repair, retreat and victory');

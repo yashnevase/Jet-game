@@ -21,7 +21,7 @@ function makeDefense(g,point,team) {
     if(site.index===1)layout.push(['radar',-13,18]);
     site.units=layout.map(([type,dx,dz])=>{
       const lift=type==='tank'?2.4:type==='bunker'?4:11;
-      return {type,pos:ground(site.pos,dx,dz*from,lift),hp:hull[type],team,fort:true,siteName:label[site.index],
+      return {type,pos:ground(site.pos,dx,dz*from,lift),hp:hull[type],team,friendly:team==='harbor',fort:true,siteName:label[site.index],
         point,siteIndex:site.index,warningAt:null,aimYaw:team==='harbor'?0:Math.PI,actionAt:Infinity,yaw:team==='harbor'?0:Math.PI,pitch:0,roll:0,phase:0};
     });
   }
@@ -29,20 +29,36 @@ function makeDefense(g,point,team) {
 
 function defenses(point){return point.sites.flatMap(site=>site.units);}
 
-function column(from,to,team) {
-  const heading=team==='harbor'?-1:1;
-  return [['tank',-82,165],['rover',84,190],['infantry',-20,146],['infantry',49,120]].map(([type,dx,dz])=>({
-    type,team,friendly:team==='harbor',pos:ground(from.pos,dx,heading*dz),hp:hull[type],
-    yaw:heading<0?0:Math.PI,pitch:0,roll:0,phase:0,warningAt:null,moving:false,
-    target:ground(to.pos,dx*.7,-heading*18),start:ground(from.pos,dx,heading*dz),
-  }));
+const waveLayouts=[
+  [['tank',-55,154],['rover',54,125],['infantry',3,94]],
+  [['tank',49,146],['infantry',-52,114],['infantry',-8,85]],
+];
+
+function sendWave(push,lane,team,time) {
+  const friendly=team==='harbor';
+  const from=friendly?lane.home:lane.attack,to=friendly?lane.attack:lane.home;
+  const heading=friendly?-1:1;
+  const index=lane.waves[team]++;
+  const units=friendly?push.convoy:push.raiders;
+  for(const [type,dx,dz] of waveLayouts[index%waveLayouts.length]){
+    const start=ground(from.pos,dx,heading*dz);
+    units.push({type,team,friendly,hp:hull[type],pos:[...start],lane:lane.index,
+      yaw:friendly?0:Math.PI,pitch:0,roll:0,phase:index,warningAt:null,moving:false,
+      target:ground(to.pos,dx*.68,-heading*24),start,
+    });
+  }
+  lane.depart[team]=time+22;
 }
 
 function beginPush(g,front) {
   const attack=front.points[front.line+1],defend=front.points[front.line];
-  front.push={attack,defend,defense:defenses(attack),home:defenses(defend),
-    raiders:column(attack,defend,'cinder'),convoy:column(defend,attack,'harbor'),
-    pressureAt:0,departAt:g.time+7,readyAt:0,postHp:114};
+  const lanes=attack.sites.map((site,index)=>({
+    index,attack:site,home:defend.sites[index],holds:{harbor:false,cinder:false},
+    waves:{harbor:0,cinder:0},depart:{harbor:g.time+[2,0,4][index],cinder:g.time+[7,4,10][index]},
+  }));
+  front.push={attack,defend,lanes,defense:defenses(attack),home:defenses(defend),
+    raiders:[],convoy:[],pressureAt:0,readyAt:0,postHp:114};
+  sendWave(front.push,lanes[1],'harbor',g.time);
   g.announce('Clear three sites at '+attack.name+' · Cover '+defend.name);
 }
 
@@ -93,24 +109,21 @@ function advanceColumn(units,enemy,from,to,blocked,dt) {
   let arrived=false;
   for(const unit of units){
     if(unit.hp<=0)continue;
-    const staging=from.pos.map((value,index)=>value+(to.pos[index]-value)*.39);
+    const staging=from.pos.map((value,index)=>value+(to.pos[index]-value)*.49);
     staging[0]+=(unit.start[0]-from.pos[0])*.95;
+    if(unit.arrived){arrived ||= !blocked;continue;}
     const engaged=enemy.some(other=>other.hp>0 && Math.hypot(other.pos[0]-unit.pos[0],other.pos[2]-unit.pos[2])<98);
     unit.moving=!engaged && !drive(unit,blocked?staging:unit.target,pace[unit.type],dt,frontSurface);
-    arrived ||= !blocked && !engaged && !unit.moving;
+    unit.arrived=!blocked && !engaged && !unit.moving;
+    arrived ||= unit.arrived;
   }
   return arrived;
 }
 
-function reinforce(push,key,time) {
-  const units=push[key];
-  if(alive(units))return;
-  const clock=key+'ReserveAt';
-  push[clock]??=time+(key==='raiders'?34:19);
-  if(time>=push[clock]){
-    for(const unit of units)Object.assign(unit,{pos:[...unit.start],hp:hull[unit.type],moving:false,fireTarget:null});
-    push[clock]=null;
-  }
+function reinforce(push,lane,team,units,time) {
+  const count=units.filter(unit=>unit.hp>0 && unit.lane===lane.index).length;
+  if (time<lane.depart[team] || lane.holds[team] || count>3) return;
+  sendWave(push,lane,team,time);
 }
 
 function updateAir(g,dt) {
@@ -120,10 +133,11 @@ function updateAir(g,dt) {
     front.airAt=g.time+9;
     for(const team of ['harbor','cinder']){
       const base=team==='harbor'?front.push.defend:front.push.attack;
-      while(front.air.filter(unit=>unit.team===team).length<3){
-        const index=front.air.filter(unit=>unit.team===team).length;
-        const type=index===2?'chopper':'jet',side=index===0?-1:1;
-        const pos=ground(base.pos,side*(420+index*270),(team==='harbor'?1:-1)*(320+index*180),type==='jet'?235:95);
+      for(let index=0;index<4;index++){
+        if(front.air.some(unit=>unit.team===team&&unit.phase===index))continue;
+        const type=index<2?'jet':'chopper',side=index%2===0?-1:1;
+        const site=base.sites[[0,2,0,2][index]];
+        const pos=ground(site.pos,side*(310+index*110),(team==='harbor'?1:-1)*(320+index*150),type==='jet'?245:95);
         front.air.push({type,team,friendly:team==='harbor',pos,hp:type==='jet'?85:95,yaw:team==='harbor'?0:Math.PI,
           pitch:0,roll:0,phase:index,warningAt:null,airSupport:true,actionAt:g.time+3+index});
       }
@@ -133,7 +147,10 @@ function updateAir(g,dt) {
     const raid=Math.floor(g.time/24+unit.phase)%3===2;
     const pointBehind=front.points[front.line+(unit.team==='harbor'?2:-1)];
     const enemy=raid && pointBehind?defenses(pointBehind):unit.team==='harbor'?front.push.defense:front.push.home;
-    const raw=enemy.filter(target=>target.hp>0);
+    const lane=(Math.floor(g.time/21)+unit.phase)%3;
+    const live=enemy.filter(target=>target.hp>0);
+    const sectorTargets=live.filter(target=>target.siteIndex===lane);
+    const raw=sectorTargets.length?sectorTargets:live;
     const air=front.air.filter(target=>target.team!==unit.team&&target.hp>0);
     const duel=(unit.phase===1 || !raw.length) && air.length;
     const challenge=unit.team==='cinder' && unit.phase===0 && Math.floor(g.time/12)%2===1
@@ -150,7 +167,7 @@ function updateAir(g,dt) {
     const yawRate=Math.max(-1.3,Math.min(1.3,angle(wanted-unit.yaw)*2.2));
     unit.yaw=angle(unit.yaw+yawRate*dt);
     unit.roll=-yawRate*(heli?.2:.37);
-    const speed=heli?Math.min(86,Math.max(17,distance*.23)):220;
+    const speed=heli?Math.min(110,Math.max(15,distance*.28)):255;
     const ahead=add(unit.pos,scale(direction(unit.yaw,0),speed*dt));
     const predicted=add(unit.pos,scale(direction(unit.yaw,0),speed*.7));
     const groundY=Math.max(frontSurface(ahead[0],ahead[2]),frontSurface(predicted[0],predicted[2]));
@@ -188,13 +205,14 @@ function artillerySupport(g,push){
   for(const [posts,targets] of [[push.home,push.raiders],[push.defense,push.convoy]]){
     for(const post of posts){
       if(post.type!=='artillery'||post.hp<=0)continue;
-      const target=targets.find(unit=>unit.hp>0 && length(sub(unit.pos,post.pos))<590);
+      const target=targets.find(unit=>unit.hp>0 && unit.lane===post.siteIndex && length(sub(unit.pos,post.pos))<1080);
       if(!target || g.time<(post.nextShell??0))continue;
-      post.nextShell=g.time+8;
+      post.nextShell=g.time+7+post.siteIndex*.55;
       post.salvoAt=g.time;
       post.fireTarget=target;
       post.aimYaw=Math.atan2(target.pos[0]-post.pos[0],post.pos[2]-target.pos[2]);
-      target.hp-=12;
+      target.hp-=14;
+      g.burst(target.pos,6);
       if(target.hp<=0)g.burst(target.pos,19);
     }
   }
@@ -213,8 +231,12 @@ export function updateFront(g,dt) {
       front.repair=null;
     }
   }
-  reinforce(push,'convoy',g.time);
-  reinforce(push,'raiders',g.time);
+  push.convoy=push.convoy.filter(unit=>unit.hp>0);
+  push.raiders=push.raiders.filter(unit=>unit.hp>0);
+  for(const lane of push.lanes){
+    reinforce(push,lane,'harbor',push.convoy,g.time);
+    reinforce(push,lane,'cinder',push.raiders,g.time);
+  }
   if(g.time>=push.pressureAt){
     push.pressureAt=g.time+.9;
     exchange(push.convoy,push.raiders,g.time);
@@ -222,8 +244,14 @@ export function updateFront(g,dt) {
     artillerySupport(g,push);
   }
   push.postHp=Math.ceil(114*push.home.filter(unit=>unit.hp>0).length/push.home.length);
-  if(advanceColumn(push.convoy,push.raiders,push.defend,push.attack,alive(push.defense),dt))return shiftFront(g,1);
-  if(g.time>=push.departAt && advanceColumn(push.raiders,push.convoy,push.attack,push.defend,alive(push.home),dt)){
+  for(const lane of push.lanes){
+    const friendly=push.convoy.filter(unit=>unit.lane===lane.index);
+    const hostile=push.raiders.filter(unit=>unit.lane===lane.index);
+    lane.holds.harbor=advanceColumn(friendly,hostile,lane.home,lane.attack,alive(lane.attack.units),dt);
+    lane.holds.cinder=advanceColumn(hostile,friendly,lane.attack,lane.home,alive(lane.home.units),dt);
+  }
+  if(push.lanes.every(lane=>lane.holds.harbor))return shiftFront(g,1);
+  if(push.lanes.every(lane=>lane.holds.cinder)){
     push.readyAt ||= g.time+4;
     if(g.time>=push.readyAt)return shiftFront(g,-1);
   }else push.readyAt=0;

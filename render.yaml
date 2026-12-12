@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: lowline-rooms
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: LOWLINE_ALLOWED_ORIGINS
+        value: https://jet-game-one.vercel.app

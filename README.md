@@ -19,7 +19,12 @@ Open port 8080 on the host or set `PORT` before launching. Players on the same n
 
 ### Vercel frontend with a public room server
 
-The Vite deployment serves the browser build. Run the Node room server as one long-running instance and expose it with HTTPS and WebSocket upgrades. Set its `LOWLINE_ALLOWED_ORIGINS` to `https://jet-game-one.vercel.app`. On Vercel, set the build variable `VITE_MULTIPLAYER_URL` to `wss://YOUR-ROOM-HOST/online` and redeploy. Both players open the Vercel game link. The room host URL is a public endpoint, so it belongs in a public build variable.
+1. In Render, create a Blueprint from the connected Jet-game repository. The root `render.yaml` defines one free Docker web service using the existing room server.
+2. Wait for the service to return `200 OK` at `https://YOUR-ROOM-HOST/healthz`. You can open the game on that host to test the room server directly.
+3. In the Vercel project, set the **Production** build variable `VITE_MULTIPLAYER_URL` to `wss://YOUR-ROOM-HOST/online` and redeploy. Both players can then use the Vercel game link.
+4. Open two browser windows, create a room in one, and join using its invite in the other. Start the match and verify both players enter together.
+
+Keep one backend instance because live rooms are in process memory. For another hosting provider, use the same Dockerfile and set `LOWLINE_ALLOWED_ORIGINS` to the exact Vercel frontend origin. The public WebSocket URL belongs in a build variable because browsers connect to it directly.
 
 `npm run test:online` checks the simulator and starts two local WebSocket clients. The normal offline tests remain available with `npm test`.
 
@@ -39,7 +44,7 @@ The Vite deployment serves the browser build. Run the Node room server as one lo
 
 Enable **Mouse flight** in Settings to steer with the pointer. Move away from screen center to turn or pitch. Left click fires the cannon, right click launches a missile, and middle click drops bombs. Keyboard, controller and touch controls remain available.
 
-Choose **Frontline** for Breakwater, a 15.94 × 8.54 km alpine valley with nine defense layers and three outposts per layer. The cream stripe marks the original center. The colored line and tactical map follow ownership. Clear the next strip so your convoy can raise its flag, and cover your advancing tanks and infantry and intercept the CPU column before it overruns the friendly post behind you. Capture Cinder HQ to win. Losing Harbor HQ ends the battle. Fly near the forward friendly flag for faster repairs.
+Choose **Frontline** for Breakwater, a 15.94 × 8.54 km alpine valley with nine defense layers and three outposts per layer. The cream stripe marks the original center. The colored line and tactical map follow ownership. Both teams send staggered waves through west, center, and east lanes. Clear each outpost so its column can advance, and secure all three lanes to move the front. The relief map tracks live outposts, formations, aircraft, and your heading. Capture Cinder HQ to win. Losing Harbor HQ ends the battle. Fly near the forward friendly flag for faster repairs.
 
 
 Settings saves keyboard bindings on this device. A standard controller uses the left stick for steering, A for cannon, B for flares, X for missiles, Y for bombs, bumpers for rolls, LT for braking, RT for boost, View for camera and Start for pause. Use the D-pad and A in menus.
